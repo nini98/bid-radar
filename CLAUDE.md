@@ -54,9 +54,9 @@ bid-radar/
 
 ## 절대 금지
 
-1. **AI Worker는 DB에 직접 접근하지 않는다** — 분석 결과만 콜백으로 반환한다
+1. **AI Worker는 정해진 분석 테이블에만 쓴다** — 스키마 변경은 Spring Boot(Flyway)만 한다. AI Worker는 `analysis_jobs`(상태), `document_analyses`, `bid_analyses`에만 쓰고 나머지 테이블과 첨부파일 저장 디렉토리는 읽기만 한다
 2. **AI가 적합도 점수를 계산하지 않는다** — 점수 계산은 Spring Boot Rule Engine이 담당한다
-3. **AI Worker는 상태 변경, 저장, 비즈니스 로직을 수행하지 않는다**
+3. **AI Worker는 문서 분석 외의 비즈니스 로직을 수행하지 않는다** — 사용자 인증, 공고·회사 프로필·적합도 데이터 변경은 Spring Boot가 담당한다
 4. **모든 API 응답은 공통 Wrapper를 사용한다** — `{ header: { resultCode, resultMessage }, data }`
 5. **설계 문서 없이 도메인 구조를 임의로 변경하지 않는다**
 6. **main 브랜치에 `git push --force`를 실행하지 않는다**
@@ -76,7 +76,7 @@ bid-radar/
 | 02. 도메인/DB 설계 | 테이블 설계, 도메인 관계, 인덱스 | https://app.notion.com/p/360283f8e5ab80ff8a78cacfb6ce9488 |
 | 03. API 명세 | 엔드포인트, 인증 구조, 응답 형식 | https://app.notion.com/p/361283f8e5ab80feadd8d3df249ec174 |
 | 04. 적합도 판단 엔진 | Rule Engine 구조, 점수 계산 로직 | https://app.notion.com/p/361283f8e5ab8016a5c7d0844050359f |
-| 05. AI Worker 설계 | 분석 흐름, Chunk 전략, 콜백 구조 | https://app.notion.com/p/361283f8e5ab806f85dfdb7c7cb08b12 |
+| 05. AI Worker 설계 | 분석 흐름, Chunk 전략, Spring Boot 연동 구조 | https://app.notion.com/p/361283f8e5ab806f85dfdb7c7cb08b12 |
 | 06. AI Agent 개발 규칙 | Rule 체계, 개발 프로세스 | https://app.notion.com/p/36f283f8e5ab800b986fe780ea6e3000 |
 
 ---
