@@ -39,12 +39,12 @@
 리뷰 시 아래 순서로 확인한다.
 
 1. 런타임 오류, 기능 버그, 잘못된 비즈니스 동작
-2. **아키텍처 절대 금지 위반** — AI Worker가 DB에 직접 접근하는지, AI가 적합도 점수를 계산하는지, AI Worker가 상태 변경·저장·비즈니스 로직을 수행하는지
+2. **아키텍처 절대 금지 위반** — AI Worker가 허용된 분석 테이블(`analysis_jobs` 상태, `document_analyses`, `bid_analyses`) 밖에 쓰거나 스키마를 바꾸는지, AI가 적합도 점수를 계산하는지, AI Worker가 문서 분석 외의 비즈니스 로직을 수행하는지
 3. API 명세, 태스크 문서, 기존 Controller/DTO 응답 계약과의 불일치
 4. 인증(JWT Cookie), CSRF, 인가 관련 보안 문제
 5. 민감정보 노출, `.env`, 비밀번호, 토큰, API 키, G2B 서비스 키 커밋 위험
 6. DB, Flyway, JPA, QueryDSL, 트랜잭션 경계 문제
-7. AI Worker ↔ Backend 콜백 계약 불일치 (요청/응답 스키마, 재시도, 실패 처리)
+7. AI Worker ↔ Backend 연동 계약 불일치 (분석 요청·완료 알림 스키마, `analysis_jobs` 상태 전이, 실패 처리)
 8. 예외 처리와 공통 응답 Wrapper 일관성 문제
 9. 테스트 누락, 테스트가 검증하지 못하는 위험한 경로
 10. 유지보수성 문제
@@ -55,7 +55,7 @@
 
 Findings에는 가능한 경우 아래 심각도를 붙인다.
 
-- **Critical**: 운영 장애, 인증 우회, 데이터 손실, 민감정보 노출, 빌드 불가, AI Worker의 DB 직접 접근·점수 계산처럼 즉시 막아야 하는 문제
+- **Critical**: 운영 장애, 인증 우회, 데이터 손실, 민감정보 노출, 빌드 불가, AI Worker의 허용 범위 밖 DB 쓰기·스키마 변경·점수 계산처럼 즉시 막아야 하는 문제
 - **High**: 주요 기능 오동작, API 계약 파괴, DB migration 실패, 보안 경계 약화처럼 릴리즈 전에 반드시 고쳐야 하는 문제
 - **Medium**: 특정 조건에서의 오류, 누락된 검증, 테스트 공백, 유지보수 위험처럼 고치는 것이 강하게 권장되는 문제
 - **Low**: 사소한 불일치, 작은 가독성 문제, 향후 개선 여지처럼 릴리즈 차단까지는 아닌 문제
@@ -106,9 +106,9 @@ Verification
 
 Codex도 아래 규칙을 리뷰 기준으로 따른다.
 
-1. AI Worker는 DB에 직접 접근하지 않는다 — 분석 결과만 콜백으로 반환한다
+1. AI Worker는 정해진 분석 테이블에만 쓴다 — 스키마 변경은 Spring Boot(Flyway)만 한다. AI Worker는 `analysis_jobs`(상태), `document_analyses`, `bid_analyses`에만 쓰고 나머지 테이블과 첨부파일 저장 디렉토리는 읽기만 한다
 2. AI가 적합도 점수를 계산하지 않는다 — 점수 계산은 Spring Boot Rule Engine이 담당한다
-3. AI Worker는 상태 변경, 저장, 비즈니스 로직을 수행하지 않는다
+3. AI Worker는 문서 분석 외의 비즈니스 로직을 수행하지 않는다 — 사용자 인증, 공고·회사 프로필·적합도 데이터 변경은 Spring Boot가 담당한다
 4. 모든 API 응답은 공통 Wrapper를 사용한다 — `{ header: { resultCode, resultMessage }, data }`
    - 파일 다운로드, 이미지 스트림처럼 의도적으로 `ResponseEntity<byte[]>` 또는 리소스를 반환하는 경우는 예외로 볼 수 있다.
 5. 설계 문서 없이 도메인 구조를 임의로 변경하지 않는다
@@ -151,11 +151,12 @@ Spring Boot 변경사항을 리뷰할 때는 특히 아래 항목을 확인한�
 
 ## AI Worker 리뷰 기준 (Epic-3부터 적용)
 
-- AI Worker가 DB 커넥션/ORM을 직접 호출하지 않는가
-- 분석 결과가 저장이 아닌 콜백(HTTP 응답)으로만 Backend에 전달되는가
+- AI Worker의 DB 쓰기가 `analysis_jobs`(상태), `document_analyses`, `bid_analyses`로 한정되는가 — 그 밖의 테이블과 첨부파일은 읽기만 하는가
+- AI Worker에 DDL, `create_all()`, 자체 마이그레이션이 없는가 (스키마는 Flyway만 변경)
+- `analysis_jobs` 상태 전이가 설계 문서와 일치하고, 같은 작업을 두 번 처리하지 않도록 행 잠금 등으로 보호되는가
 - 적합도 점수, 등급 등 판단 로직이 AI Worker 코드에 존재하지 않는가
 - Chunk 분할/재조합 전략이 설계 문서와 일치하는가
-- Claude/OpenAI API 호출 실패, 타임아웃, 재시도 시 Backend에 실패 상태가 명확히 콜백되는가
+- Claude/OpenAI API 호출 실패, 타임아웃, 재시도 시 `analysis_jobs`/`document_analyses`에 실패 상태가 명확히 남는가
 
 ## Frontend 리뷰 기준
 
@@ -174,7 +175,7 @@ Spring Boot 변경사항을 리뷰할 때는 특히 아래 항목을 확인한�
 - `G2bApiClient` 외부 API 연동 — 실패 시 앱이 중단되지 않는지, 중복 공고(`external_notice_id`) skip 로직
 - `GET /api/bids` 필터(keyword, region, budgetMin/Max, deadlineDays), 정렬(score/deadline/latest), 페이지네이션 처리
 - (Epic-2 착수 후) Rule Engine 점수 계산 로직의 결정론성 — 동일 입력에 동일 점수가 나오는가
-- (Epic-3 착수 후) AI Worker 콜백을 Backend가 신뢰 경계로 검증하는가 — 콜백 payload 검증 없이 그대로 저장하지 않는가
+- (Epic-3 착수 후) AI Worker가 LLM 응답을 Pydantic으로 검증한 뒤에만 저장하는가 — 검증 실패 응답을 분석 결과 컬럼에 그대로 저장하지 않는가
 
 ---
 
@@ -186,7 +187,7 @@ Spring Boot 변경사항을 리뷰할 때는 특히 아래 항목을 확인한�
 - Codex가 직접 테스트를 실행할 수 있으면 리뷰 범위에 맞는 최소 검증을 실행한다 (`./gradlew test` 등).
 - 테스트가 실행되지 않았으면 그 사실과 이유를 명시한다.
 - Docker, DB(Testcontainers), 외부 API(G2B), 네트워크 등 환경 문제로 검증하지 못한 경우도 명시한다.
-- 변경 범위가 인증, DB, 외부 API 연동, AI Worker 콜백을 건드리면 단위 테스트만으로 충분한지 따로 판단한다.
+- 변경 범위가 인증, DB, 외부 API 연동, AI Worker 연동을 건드리면 단위 테스트만으로 충분한지 따로 판단한다.
 
 ---
 

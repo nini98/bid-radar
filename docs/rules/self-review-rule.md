@@ -21,8 +21,8 @@
 
 ### 아키텍처 경계 위반 여부
 
-- AI Worker가 DB에 직접 접근하지 않는가?
-- AI Worker가 점수 계산, 상태 변경, 저장을 수행하지 않는가?
+- AI Worker가 허용된 분석 테이블(`analysis_jobs` 상태, `document_analyses`, `bid_analyses`) 밖에 쓰거나 스키마를 바꾸지 않는가?
+- AI Worker가 점수 계산이나 문서 분석 외의 비즈니스 로직을 수행하지 않는가?
 - 모든 API 응답이 공통 Wrapper `{ header, data }`를 사용하는가?
 - 설계 문서 없이 도메인 구조를 임의로 변경하지 않았는가?
 
