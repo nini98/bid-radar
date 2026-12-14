@@ -38,7 +38,7 @@ backend
 - 나라장터 API 연동 → `EPIC-01-g2b-collector`
 - JWT 인증 구조 → 별도 Task
 - Frontend → `EPIC-01-bid-list-frontend`
-- 운영 배포 환경 → `EPIC-01-docker-deploy`
+- 운영 배포 환경 → `EPIC-01-docker-deploy` (2026-12-14 AWS 철수로 삭제, `docs/decisions/2026-12-14-aws-to-local.md` 참고)
 
 ---
 
