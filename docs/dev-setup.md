@@ -26,7 +26,11 @@ cd bid-radar
 # --wait: healthcheck 통과할 때까지 대기 (없으면 Flyway가 DB 준비 전에 붙어 간헐적으로 실패할 수 있음)
 docker compose -f infra/docker-compose.local.yml up -d --wait
 
-# 2) Backend 실행 (별도 터미널에서 — bootRun은 포그라운드로 계속 떠 있는다)
+# 2) 첨부파일 저장 폴더 생성 (최초 1회, AI 문서 분석에 필요)
+sudo mkdir -p /var/lib/bid-radar/attachments
+sudo chown -R "$USER":"$USER" /var/lib/bid-radar
+
+# 3) Backend 실행 (별도 터미널에서 — bootRun은 포그라운드로 계속 떠 있는다)
 cd backend
 ./gradlew bootRun
 ```
@@ -47,7 +51,7 @@ npm install
 npm run dev
 ```
 
-Backend는 `application.yml`에 로컬 기본값이 다 채워져 있어서, 별도 `.env` 없이 1~2번만으로 기동된다.
+Backend는 `application.yml`에 로컬 기본값이 다 채워져 있어서, 별도 `.env` 없이 1번과 3번만으로 기동된다. 2번 폴더가 없으면 첨부파일 다운로드만 실패한다. 다른 위치를 쓰려면 `ATTACHMENT_STORAGE_ROOT` 환경변수로 바꾼다.
 
 ---
 
