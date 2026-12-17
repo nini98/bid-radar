@@ -34,3 +34,9 @@ app:
     service-key: ${G2B_SERVICE_KEY:}  # URL 인코딩 키(Encoding)를 사용
     page-size: 100
     cron: "0 0 7 * * *"
+  attachment:
+    storage-root: ${ATTACHMENT_STORAGE_ROOT:/var/lib/bid-radar/attachments}
+    max-file-size: 50MB
+    max-files-per-notice: 3
+    connect-timeout: 5s
+    read-timeout: 30s

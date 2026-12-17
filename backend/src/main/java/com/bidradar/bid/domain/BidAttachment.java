@@ -48,12 +48,14 @@ public class BidAttachment extends BaseEntity {
         return attachment;
     }
 
-    public void markAsDownloaded(String storagePath) {
+    public void markAsDownloaded(String storagePath, String fileType, long fileSize) {
         if (this.isDownloaded) {
             throw new IllegalStateException("이미 다운로드된 파일입니다.");
         }
         this.isDownloaded = true;
         this.storagePath = storagePath;
+        this.fileType = fileType;
+        this.fileSize = fileSize;
     }
 
     public void markAsAnalyzed() {
