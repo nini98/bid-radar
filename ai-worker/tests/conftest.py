@@ -38,6 +38,7 @@ os.environ.update(
     DB_NAME=_DB_NAME,
     DB_USER=_WORKER_USER,
     DB_PASSWORD=_WORKER_PASSWORD,
+    MAX_DOCUMENT_CHARS="80000",
 )
 
 from app.main import app  # noqa: E402

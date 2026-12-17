@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     db_user: str
     db_password: SecretStr
 
+    max_document_chars: PositiveInt  # 문서 하나에서 분석할 최대 글자 수
+
 
 @lru_cache
 def get_settings() -> Settings:

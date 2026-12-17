@@ -25,6 +25,8 @@ AI Worker는 Spring Boot와 같은 PostgreSQL을 쓰되, 분석 테이블(`analy
 | `scheduler-rule.md` | 제외 | 미완료 작업 탐지와 재요청은 Spring Boot 스케줄러가 맡는다 |
 
 - 첨부파일은 Spring Boot가 저장한 디렉토리(`/var/lib/bid-radar/attachments`, 설정값)에서 `bid_attachments.storage_path`로 찾아 읽기만 한다.
+- 텍스트 추출은 `app/extraction/service.py`의 `extract_text()`만 쓴다. PDFium은 여러 스레드에서 동시에 호출할 수 없어 `pdf.py`의 잠금 밖에서 `pypdfium2`를 직접 부르지 않는다.
+- 실제 공고 첨부파일은 담당자 연락처가 들어 있어 저장소에 커밋하지 않는다. 테스트 파일은 코드로 만든다.
 - DB에는 전용 계정 `bidradar_ai_worker`로 접속한다. 허용 범위 밖 쓰기와 DDL은 DB가 거부한다. 새 테이블이나 컬럼에 접근해야 하면 Flyway 마이그레이션에서 필요한 권한만 추가한다.
 - 위 범위를 넘는 변경(허용 테이블 밖 쓰기, 사용자 인증, 앱 내부 스케줄러)은 설계 원칙을 바꾸는 일이다. 구현하기 전에 사용자 확인을 받는다.
 
