@@ -26,8 +26,8 @@ public class BidAttachment extends BaseEntity {
     @Column(name = "file_size")
     private Long fileSize;
 
-    @Column(name = "s3_key", columnDefinition = "TEXT")
-    private String s3Key;
+    @Column(name = "storage_path", columnDefinition = "TEXT")
+    private String storagePath;
 
     @Column(name = "download_url", columnDefinition = "TEXT")
     private String downloadUrl;
@@ -48,12 +48,12 @@ public class BidAttachment extends BaseEntity {
         return attachment;
     }
 
-    public void markAsDownloaded(String s3Key) {
+    public void markAsDownloaded(String storagePath) {
         if (this.isDownloaded) {
             throw new IllegalStateException("이미 다운로드된 파일입니다.");
         }
         this.isDownloaded = true;
-        this.s3Key = s3Key;
+        this.storagePath = storagePath;
     }
 
     public void markAsAnalyzed() {
