@@ -9,7 +9,14 @@ BEGIN
 END
 $$;
 
-ALTER ROLE bidradar_ai_worker WITH LOGIN PASSWORD '${aiWorkerDbPassword}';
+-- 비밀번호에 작은따옴표가 있어도 되도록 달러 인용으로 받아 %L로 넣는다.
+-- Flyway는 '$' 바로 뒤의 자리표시자를 치환하지 못해서, 앞에 공백을 한 칸 두고 떼어낸다.
+DO $$
+BEGIN
+    EXECUTE format('ALTER ROLE bidradar_ai_worker WITH LOGIN PASSWORD %L',
+                   substr($pw$ ${aiWorkerDbPassword}$pw$, 2));
+END
+$$;
 
 GRANT USAGE ON SCHEMA public TO bidradar_ai_worker;
 

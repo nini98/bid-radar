@@ -11,7 +11,7 @@ from testcontainers.community.postgres import PostgresContainer
 
 _MIGRATION_DIR = Path(__file__).parents[2] / "backend/src/main/resources/db/migration"
 _WORKER_USER = "bidradar_ai_worker"
-_WORKER_PASSWORD = "test-worker-password"
+_WORKER_PASSWORD = "test-worker'password"
 _DB_NAME = "bidradar_test"
 
 
