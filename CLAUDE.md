@@ -23,7 +23,7 @@
 | 파트 | 기술 |
 |---|---|
 | Backend | Java 21, Spring Boot 3.x, Spring Scheduler, Spring Data JPA, QueryDSL, PostgreSQL, Flyway |
-| AI Worker | Python, FastAPI, pdfplumber, hwp5, Claude/OpenAI API |
+| AI Worker | Python, FastAPI, pypdfium2, olefile, Claude/OpenAI API |
 | Frontend | React, Vite |
 | Infra | 로컬 실행 (Docker Compose로 PostgreSQL). AWS 배포는 2026-12-14 철수 — `docs/decisions/2026-12-14-aws-to-local.md` |
 | CI | GitHub Actions (backend/frontend/ai-worker 테스트) |

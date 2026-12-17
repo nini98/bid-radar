@@ -5,8 +5,10 @@ description = "입찰 공고 첨부파일을 분석하는 AI Worker"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168.1",
+    "olefile>=0.47",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "pypdfium2>=5.15.2",
     "sqlalchemy>=2.1.10",
     "uvicorn>=0.58.0",
 ]
