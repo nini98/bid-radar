@@ -1,7 +1,7 @@
 import io
 import re
 import zipfile
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from xml.etree import ElementTree
 
 from app.extraction.constants import MAX_SECTION_BYTES
@@ -27,10 +27,7 @@ def read_hwpx(data: bytes) -> Generator[str]:
         for info in sections:
             if info.file_size > MAX_SECTION_BYTES:
                 raise ExtractionError(ExtractionFailure.TOO_LARGE)
-            root = ElementTree.fromstring(archive.read(info))
-            # 표 안의 문단도 p 태그라 문서 순서대로 함께 나온다.
-            for paragraph in root.iterfind(".//{*}p"):
-                yield "".join(_inline_text(t) for t in paragraph.iterfind("{*}run/{*}t"))
+            yield "".join(_read_in_order(ElementTree.fromstring(archive.read(info))))
 
 
 def _is_encrypted(archive: zipfile.ZipFile, sections: list[zipfile.ZipInfo]) -> bool:
@@ -39,10 +36,28 @@ def _is_encrypted(archive: zipfile.ZipFile, sections: list[zipfile.ZipInfo]) -> 
     return _MANIFEST in archive.namelist() and b"encryption-data" in archive.read(_MANIFEST)
 
 
+def _read_in_order(element: ElementTree.Element) -> Iterator[str]:
+    """표는 문단 안에 들어 있다. 표 앞의 글, 표, 표 뒤의 글 순서를 지키도록 태그 순서대로 읽는다."""
+    name = _local_name(element)
+    if name == "t":
+        yield _inline_text(element)
+        return
+    if name == "p":
+        yield "\n"
+    for child in element:
+        yield from _read_in_order(child)
+    if name == "p":
+        yield "\n"
+
+
 def _inline_text(element: ElementTree.Element) -> str:
     parts = [element.text or ""]
     for child in element:
-        parts.append(_INLINE_TEXT.get(child.tag.rpartition("}")[2], ""))
+        parts.append(_INLINE_TEXT.get(_local_name(child), ""))
         parts.append(_inline_text(child))
         parts.append(child.tail or "")
     return "".join(parts)
+
+
+def _local_name(element: ElementTree.Element) -> str:
+    return element.tag.rpartition("}")[2]

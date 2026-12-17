@@ -69,10 +69,19 @@ def _ole(streams: dict[str, bytes]) -> bytes:
     return header + struct.pack(f"<{_SECTOR // 4}I", *fat) + body
 
 
-def _paragraph(text: bytes) -> bytes:
-    if len(text) < 0xFFF:
-        return struct.pack("<I", 67 | len(text) << 20) + text
-    return struct.pack("<II", 67 | 0xFFF << 20, len(text)) + text
+def _record(tag: int, level: int, data: bytes) -> bytes:
+    if len(data) < 0xFFF:
+        return struct.pack("<I", tag | level << 10 | len(data) << 20) + data
+    return struct.pack("<II", tag | level << 10 | 0xFFF << 20, len(data)) + data
+
+
+def _paragraph(text: str, level: int = 0) -> bytes:
+    """text의 {11}은 표, {3}은 필드 위치다."""
+    data = text.encode("utf-16-le")
+    for code in (3, 11):
+        control = struct.pack("<H", code) + bytes(12) + struct.pack("<H", code)
+        data = data.replace(f"{{{code}}}".encode("utf-16-le"), control)
+    return _record(66, level, b"") + _record(67, level + 1, data)
 
 
 def _hwp(*sections: bytes, flags: int = 1) -> bytes:
@@ -122,33 +131,55 @@ def test_pdf_returns_text(tmp_path):
 
 
 def test_hwp_returns_text_including_table_and_sections_in_order(tmp_path):
-    table_control = struct.pack("<H", 11) + bytes(12) + struct.pack("<H", 11)
-    first = _paragraph("본문 ".encode("utf-16-le") + table_control + "뒤\r".encode("utf-16-le"))
-    first += struct.pack("<I", 71 | 4 << 20) + b"skip"  # 문단이 아닌 레코드
-    first += _paragraph("표 안의 자격 요건\r".encode("utf-16-le"))
+    def table(*cells: str, level: int = 1) -> bytes:
+        return _record(71, level, b" lbt") + b"".join(_paragraph(cell, level + 1) for cell in cells)
+
+    first = _paragraph("표 앞{11}사이{11}표 뒤\r")
+    first += table("셀 1\r", "셀 2 앞{11}셀 2 뒤\r") + table("안쪽 표\r", level=3) + table("셀 3\r")
+    first += _paragraph("필드는 {3}줄을 나누지 않는다\r") + _record(71, 1, b"klh%")
     # 크기가 4095바이트 이상이면 레코드 헤더 형식이 달라진다
     long_text = "가" * 3000
 
-    result = _extract(tmp_path, _hwp(first, _paragraph(long_text.encode("utf-16-le"))))
+    result = _extract(tmp_path, _hwp(first, _paragraph(long_text)))
 
-    assert result.text == f"본문 뒤\n표 안의 자격 요건\n{long_text}"
+    assert result.text.split("\n") == [
+        "표 앞",
+        "셀 1",
+        "셀 2 앞",
+        "안쪽 표",
+        "셀 2 뒤",
+        "사이",
+        "셀 3",
+        "표 뒤",
+        "필드는 줄을 나누지 않는다",
+        long_text,
+    ]
 
 
 def test_hwpx_returns_text_including_table_and_sections_in_order(tmp_path):
-    table = f"<p:p><p:run><p:t>표 앞</p:t><p:tbl>{_p('셀 1')}{_p('셀 2')}</p:tbl></p:run></p:p>"
+    table = f"<p:tbl>{_p('셀 1')}{_p('셀 2')}</p:tbl>"
     sections = {
         "section10": _p("마지막"),
         "section2": _p("둘째<p:lineBreak/>줄"),
-        "section0": _p(_BODY) + table,
+        "section0": _p(_BODY) + f"<p:p><p:run><p:t>표 앞</p:t>{table}<p:t>표 뒤</p:t></p:run></p:p>",
     }
 
     result = _extract(tmp_path, _hwpx(sections))
 
-    assert result.text.split("\n") == [_BODY.strip(), "표 앞", "셀 1", "셀 2", "둘째", "줄", "마지막"]
+    assert result.text.split("\n") == [
+        _BODY.strip(),
+        "표 앞",
+        "셀 1",
+        "셀 2",
+        "표 뒤",
+        "둘째",
+        "줄",
+        "마지막",
+    ]
 
 
 def test_hwp_content_with_hwpx_extension_is_read_as_hwp(tmp_path):
-    data = _hwp(_paragraph(_BODY.encode("utf-16-le")))
+    data = _hwp(_paragraph(_BODY))
 
     assert _extract(tmp_path, data, name="notice.hwpx").text == _BODY.strip()
 
@@ -166,7 +197,7 @@ def test_text_is_truncated_only_when_over_limit(tmp_path, max_chars, truncated):
 def test_control_chars_and_blank_lines_are_removed(tmp_path):
     raw = f"{_BODY}\x00\x18끝\n\n  \n다음\r"
 
-    result = _extract(tmp_path, _hwp(_paragraph(raw.encode("utf-16-le"))))
+    result = _extract(tmp_path, _hwp(_paragraph(raw)))
 
     assert result.text == f"{_BODY}-끝\n다음"
 
@@ -192,7 +223,7 @@ _PDF_ENCRYPT = (
         ),
         (b"%PDF-1.4 broken", ExtractionFailure.CORRUPTED),
         (_hwpx({"section0": _p(_BODY)})[:200], ExtractionFailure.CORRUPTED),
-        (_hwp(_paragraph(_BODY.encode("utf-16-le")))[:600], ExtractionFailure.CORRUPTED),
+        (_hwp(_paragraph(_BODY))[:600], ExtractionFailure.CORRUPTED),
         (_pdf(""), ExtractionFailure.NO_TEXT),
     ],
     ids=[
@@ -216,7 +247,7 @@ def test_unreadable_file_raises_reason(tmp_path, data, expected):
 
 @pytest.mark.parametrize(
     ("module", "data"),
-    [(hwp, _hwp(_paragraph(_BODY.encode("utf-16-le")))), (hwpx, _hwpx({"section0": _p(_BODY)}))],
+    [(hwp, _hwp(_paragraph(_BODY))), (hwpx, _hwpx({"section0": _p(_BODY)}))],
     ids=["hwp", "hwpx"],
 )
 def test_section_over_size_limit_is_rejected(tmp_path, monkeypatch, module, data):
