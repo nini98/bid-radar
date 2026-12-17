@@ -247,11 +247,15 @@ def test_unreadable_file_raises_reason(tmp_path, data, expected):
 
 @pytest.mark.parametrize(
     ("module", "data"),
-    [(hwp, _hwp(_paragraph(_BODY))), (hwpx, _hwpx({"section0": _p(_BODY)}))],
-    ids=["hwp", "hwpx"],
+    [
+        (hwp, _hwp(_paragraph("가" * 1000))),
+        (hwpx, _hwpx({"section0": _p("가" * 1000)})),
+        (hwpx, _hwpx({"section0": _p("가")}, {"META-INF/manifest.xml": " " * 2000})),
+    ],
+    ids=["hwp-section", "hwpx-section", "hwpx-manifest"],
 )
-def test_section_over_size_limit_is_rejected(tmp_path, monkeypatch, module, data):
-    monkeypatch.setattr(module, "MAX_SECTION_BYTES", 100)
+def test_entry_over_size_limit_is_rejected(tmp_path, monkeypatch, module, data):
+    monkeypatch.setattr(module, "MAX_ENTRY_BYTES", 1000)
 
     assert _failure(tmp_path, data) is ExtractionFailure.TOO_LARGE
 

@@ -4,7 +4,7 @@ import zipfile
 from collections.abc import Generator, Iterator
 from xml.etree import ElementTree
 
-from app.extraction.constants import MAX_SECTION_BYTES
+from app.extraction.constants import MAX_ENTRY_BYTES
 from app.extraction.exceptions import ExtractionError, ExtractionFailure
 
 _SECTION_NAME = re.compile(r"Contents/section(\d+)\.xml")
@@ -25,15 +25,21 @@ def read_hwpx(data: bytes) -> Generator[str]:
 
         sections.sort(key=lambda info: int(_SECTION_NAME.fullmatch(info.filename)[1]))
         for info in sections:
-            if info.file_size > MAX_SECTION_BYTES:
-                raise ExtractionError(ExtractionFailure.TOO_LARGE)
-            yield "".join(_read_in_order(ElementTree.fromstring(archive.read(info))))
+            yield "".join(_read_in_order(ElementTree.fromstring(_read_entry(archive, info))))
 
 
 def _is_encrypted(archive: zipfile.ZipFile, sections: list[zipfile.ZipInfo]) -> bool:
     if any(info.flag_bits & _ENCRYPTED_FLAG for info in sections):
         return True
-    return _MANIFEST in archive.namelist() and b"encryption-data" in archive.read(_MANIFEST)
+    return _MANIFEST in archive.namelist() and b"encryption-data" in _read_entry(
+        archive, archive.getinfo(_MANIFEST)
+    )
+
+
+def _read_entry(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
+    if info.file_size > MAX_ENTRY_BYTES:
+        raise ExtractionError(ExtractionFailure.TOO_LARGE)
+    return archive.read(info)
 
 
 def _read_in_order(element: ElementTree.Element) -> Iterator[str]:

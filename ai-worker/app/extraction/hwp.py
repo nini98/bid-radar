@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import olefile
 
-from app.extraction.constants import MAX_SECTION_BYTES
+from app.extraction.constants import MAX_ENTRY_BYTES
 from app.extraction.exceptions import ExtractionError, ExtractionFailure
 
 _FLAGS_OFFSET = 36
@@ -62,7 +62,7 @@ def read_hwp(data: bytes) -> Generator[str]:
 
 def _inflate(data: bytes) -> bytes:
     inflater = zlib.decompressobj(-zlib.MAX_WBITS)
-    body = inflater.decompress(data, MAX_SECTION_BYTES)
+    body = inflater.decompress(data, MAX_ENTRY_BYTES)
     if inflater.unconsumed_tail:
         raise ExtractionError(ExtractionFailure.TOO_LARGE)
     if not inflater.eof:
