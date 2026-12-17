@@ -1,0 +1,36 @@
+[project]
+name = "bid-radar-ai-worker"
+version = "0.1.0"
+description = "입찰 공고 첨부파일을 분석하는 AI Worker"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.1",
+    "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
+    "uvicorn>=0.58.0",
+]
+
+[tool.uv]
+package = false
+# 저장소가 /mnt/c에 있으면 uv 캐시와 파일시스템이 달라 하드링크를 쓸 수 없다.
+link-mode = "copy"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "FAST"]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "testcontainers[postgres]>=4.15.0",
+]

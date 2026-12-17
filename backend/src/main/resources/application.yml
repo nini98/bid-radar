@@ -20,6 +20,8 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    placeholders:
+      aiWorkerDbPassword: ${AI_WORKER_DB_PASSWORD:bidradar_ai_worker}
 
 app:
   name: bid-radar

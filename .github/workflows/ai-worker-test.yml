@@ -1,0 +1,49 @@
+name: AI Worker Test
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: AI Worker Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 테스트 DB를 백엔드의 Flyway SQL로 만들기 때문에 마이그레이션이 바뀌어도 실행한다.
+      - name: Check for AI Worker changes
+        id: changes
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            ai_worker:
+              - 'ai-worker/**'
+              - 'backend/src/main/resources/db/migration/**'
+              - '.github/workflows/ai-worker-test.yml'
+
+      - name: Set up uv
+        if: steps.changes.outputs.ai_worker == 'true'
+        uses: astral-sh/setup-uv@v6
+        with:
+          working-directory: ai-worker
+          cache-dependency-glob: ai-worker/uv.lock
+
+      - name: Install dependencies
+        if: steps.changes.outputs.ai_worker == 'true'
+        working-directory: ai-worker
+        run: uv sync --locked
+
+      - name: Lint
+        if: steps.changes.outputs.ai_worker == 'true'
+        working-directory: ai-worker
+        run: |
+          uv run ruff check
+          uv run ruff format --check
+
+      - name: Run tests
+        if: steps.changes.outputs.ai_worker == 'true'
+        working-directory: ai-worker
+        run: uv run pytest

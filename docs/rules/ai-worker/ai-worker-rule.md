@@ -18,13 +18,14 @@ AI Worker는 Spring Boot와 같은 PostgreSQL을 쓰되, 분석 테이블(`analy
 | `schema-rule.md` | 적용 | LLM 응답 JSON 검증도 Pydantic 모델로 한다 |
 | `config-rule.md` | 적용 | |
 | `logging-rule.md` | 적용 | |
-| `testing-rule.md` | 일부 | 제외: 3절의 로그인 픽스처. 테스트 DB 스키마는 Flyway 마이그레이션으로 만든다(준비 방법은 Epic-3 구현 시 정한다) |
+| `testing-rule.md` | 일부 | 제외: 3절의 로그인 픽스처. 테스트 DB는 Testcontainers로 띄우고 `backend/`의 Flyway SQL을 버전 순으로 실행해 만든다(`tests/conftest.py`) |
 | `dependency-rule.md` | 일부 | 적용: 1절, 2절(`get_db`), 6절. 제외: 3~5절 (로그인, 권한 의존성 없음) |
 | `database-rule.md` | 적용 | 모델은 Flyway가 만든 기존 테이블에 매핑만 한다. `create_all()`, DDL 금지 |
 | `security-rule.md` | 제외 | 비밀번호, 로그인, 쿠키 없음 |
 | `scheduler-rule.md` | 제외 | 미완료 작업 탐지와 재요청은 Spring Boot 스케줄러가 맡는다 |
 
 - 첨부파일은 Spring Boot가 저장한 디렉토리(`/var/lib/bid-radar/attachments`, 설정값)에서 `bid_attachments.storage_path`로 찾아 읽기만 한다.
+- DB에는 전용 계정 `bidradar_ai_worker`로 접속한다. 허용 범위 밖 쓰기와 DDL은 DB가 거부한다. 새 테이블이나 컬럼에 접근해야 하면 Flyway 마이그레이션에서 필요한 권한만 추가한다.
 - 위 범위를 넘는 변경(허용 테이블 밖 쓰기, 사용자 인증, 앱 내부 스케줄러)은 설계 원칙을 바꾸는 일이다. 구현하기 전에 사용자 확인을 받는다.
 
 ---
