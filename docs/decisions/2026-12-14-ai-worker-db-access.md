@@ -16,6 +16,8 @@ DB 접근 범위는 아래처럼 정한다.
 | AI Worker가 읽기만 하는 것 | 그 밖의 테이블. 첨부파일 저장 디렉토리(`/var/lib/bid-radar/attachments`, `bid_attachments.storage_path`로 위치를 찾음) |
 | 적합도 점수 계산 | 바뀌지 않는다. Spring Boot Rule Engine만 계산한다 (CLAUDE.md 절대 금지 2) |
 
+위 규칙은 DB 권한으로 강제한다(2026-12-17 추가, V19). AI Worker는 전용 계정 `bidradar_ai_worker`로 접속하며, 이 계정은 허용 범위 밖의 쓰기와 DDL을 할 수 없다. 읽기도 공고와 첨부파일 정보로 한정해 회원·회사 정보는 조회할 수 없다.
+
 ## 연동 흐름
 
 1. Spring Boot가 첨부파일을 다운로드해 저장 디렉토리에 저장하고, `analysis_jobs`에 `PENDING` 작업을 만든다.

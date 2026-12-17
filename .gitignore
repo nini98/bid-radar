@@ -21,10 +21,10 @@ frontend/dist/
 frontend/.vite/
 
 # AI Worker
-ai-worker/__pycache__/
+ai-worker/**/__pycache__/
 ai-worker/.venv/
-ai-worker/*.pyc
 ai-worker/.pytest_cache/
+ai-worker/.ruff_cache/
 
 # IDE
 .idea/

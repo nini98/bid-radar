@@ -12,6 +12,7 @@
 | GitHub CLI (`gh`) | PR 생성/조회 | clone 후 `gh auth login` 필요 |
 | Docker / Docker Compose | 로컬 PostgreSQL 실행 | `infra/docker-compose.local.yml` |
 | Java 21 | Backend 빌드/실행 | `backend/build.gradle`에 toolchain 21로 고정. `backend/settings.gradle`에 foojay resolver 설정이 없어 자동 다운로드는 되지 않으므로 미리 직접 설치해야 한다 (없으면 `No locally installed toolchains match ...`로 실패) |
+| Python 3.12 / uv | AI Worker 실행 | 의존성과 가상환경은 `uv`로 관리한다 (`ai-worker/uv.lock`) |
 | Node.js | Frontend 빌드/실행 | `frontend/package-lock.json`의 `vite`/`@vitejs/plugin-react`가 `^20.19.0 \|\| >=22.12.0`을 요구함 (20.0~20.18은 엔진 요구사항 미충족). 저장소에 `.nvmrc`/`engines` pin은 아직 없으니 20.19+ 또는 22.12+ 사용할 것 |
 
 ---
@@ -76,7 +77,23 @@ G2B_SERVICE_KEY=발급받은키 ./gradlew bootRun
 
 ### AI Worker
 
-Epic-3 착수 전이라 아직 코드/의존성이 없다 (`ai-worker/`는 빈 디렉토리). Epic-3 착수 시 이 절을 채운다.
+`ai-worker/.env.example`을 `.env`로 복사한다. 로컬 기본값이 채워져 있어 그대로 동작한다. 기본값이 없는 키가 빠지면 서버가 시작되지 않고 빠진 키를 알려준다.
+
+```bash
+# DB가 떠 있고 Backend를 한 번 이상 실행한 상태여야 한다.
+# Backend가 시작할 때 Flyway가 AI Worker 전용 DB 계정(bidradar_ai_worker)을 만든다.
+cd ai-worker
+cp .env.example .env
+uv sync
+uv run uvicorn app.main:app --port 8000
+
+# 새 터미널에서 확인
+curl http://127.0.0.1:8000/health
+```
+
+- 기본 호스트가 `127.0.0.1`이라 이 PC에서만 접속된다. `--host 0.0.0.0`을 붙이지 않는다.
+- 테스트와 린트: `uv run pytest`(Docker 필요), `uv run ruff check`, `uv run ruff format --check`
+- 전용 계정 비밀번호를 바꾸려면 Backend를 **처음 실행하기 전에** `AI_WORKER_DB_PASSWORD` 환경변수를 정하고, `ai-worker/.env`의 `DB_PASSWORD`도 같은 값으로 맞춘다. 이미 V19가 적용됐다면 DB에서 `ALTER ROLE bidradar_ai_worker PASSWORD '새 비밀번호'`를 직접 실행한다.
 
 ---
 

@@ -26,7 +26,7 @@
 | AI Worker | Python, FastAPI, pdfplumber, hwp5, Claude/OpenAI API |
 | Frontend | React, Vite |
 | Infra | 로컬 실행 (Docker Compose로 PostgreSQL). AWS 배포는 2026-12-14 철수 — `docs/decisions/2026-12-14-aws-to-local.md` |
-| CI | GitHub Actions (backend/frontend 테스트) |
+| CI | GitHub Actions (backend/frontend/ai-worker 테스트) |
 
 ---
 
