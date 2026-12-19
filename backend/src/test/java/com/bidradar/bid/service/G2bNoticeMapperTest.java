@@ -77,17 +77,17 @@ class G2bNoticeMapperTest {
                 new G2bRegionRestrictionItem("R2", "000", "1", "경기도 수원시"));
 
         // when
-        Map<String, String> result = mapper.toRegionRestrictions(rows);
+        Map<String, Map<Integer, String>> result = mapper.toRegionRestrictions(rows);
 
         // then
         assertThat(result).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "R1", "부산광역시, 울산광역시",
-                "R2", "경기도 수원시"));
+                "R1", Map.of(0, "부산광역시, 울산광역시"),
+                "R2", Map.of(0, "경기도 수원시")));
     }
 
     @Test
-    @DisplayName("차수가 여러 개면 가장 최근 차수의 지역만 쓴다")
-    void 최근_차수의_지역만_쓴다() {
+    @DisplayName("차수가 여러 개면 차수별로 따로 모으고, 같은 차수 안의 중복 지역은 하나로 둔다")
+    void 차수별로_지역을_모은다() {
         // given
         List<G2bRegionRestrictionItem> rows = List.of(
                 new G2bRegionRestrictionItem("R1", "000", "1", "부산광역시"),
@@ -95,10 +95,12 @@ class G2bNoticeMapperTest {
                 new G2bRegionRestrictionItem("R1", "001", "2", "경상남도"));
 
         // when
-        Map<String, String> result = mapper.toRegionRestrictions(rows);
+        Map<String, Map<Integer, String>> result = mapper.toRegionRestrictions(rows);
 
         // then
-        assertThat(result).containsEntry("R1", "경상남도");
+        assertThat(result.get("R1")).containsExactlyInAnyOrderEntriesOf(Map.of(
+                0, "부산광역시",
+                1, "경상남도"));
     }
 
     private G2bNoticeItem item(String mainCnsttyNm, String pubPrcrmntClsfcNm, String dtilPrdctClsfcNoNm) {

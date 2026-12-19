@@ -31,8 +31,8 @@ class BidCollectorServiceTest {
     private final BidCollectorService service =
             new BidCollectorService(g2bApiClient, processor, new G2bNoticeMapper(new ObjectMapper()));
 
-    private final G2bNoticeItem restricted = item("R1");
-    private final G2bNoticeItem unrestricted = item("R2");
+    private final G2bNoticeItem restricted = item("R1", "000");
+    private final G2bNoticeItem unrestricted = item("R2", "000");
 
     @BeforeEach
     void setUp() {
@@ -86,9 +86,45 @@ class BidCollectorServiceTest {
         order.verify(g2bApiClient).fetchRegionRestrictions(DATE);
     }
 
-    private static G2bNoticeItem item(String bidNtceNo) {
+    @Test
+    @DisplayName("공고 목록의 최신 차수에 지역 행이 없으면 이전 차수의 제한이 남지 않고 제한 없음으로 처리한다")
+    void 최신_차수에서_제한이_풀리면_제한_없음() {
+        // given: 000차는 부산 제한, 001차에서 제한이 풀려 지역 행은 000차만 있다
+        G2bNoticeItem reissued = item("R3", "001");
+        when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of(reissued));
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of(
+                new G2bRegionRestrictionItem("R3", "000", "1", "부산광역시")));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(processor).process(reissued, "");
+    }
+
+    @Test
+    @DisplayName("같은 공고가 차수별로 여러 행 오면, 처리 순서와 관계없이 모든 행에 최신 차수의 지역을 넘긴다")
+    void 여러_차수가_오면_모두_최신_차수의_지역() {
+        // given: 최신 차수 행이 먼저 와도 이전 차수 행이 나중에 덮어쓰지 않아야 한다
+        G2bNoticeItem latest = item("R3", "001");
+        G2bNoticeItem previous = item("R3", "000");
+        when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of(latest, previous));
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of(
+                new G2bRegionRestrictionItem("R3", "000", "1", "부산광역시"),
+                new G2bRegionRestrictionItem("R3", "001", "1", "경상남도")));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(processor).process(latest, "경상남도");
+        verify(processor).process(previous, "경상남도");
+    }
+
+    private static G2bNoticeItem item(String bidNtceNo, String bidNtceOrd) {
         G2bNoticeItem item = mock(G2bNoticeItem.class);
         when(item.bidNtceNo()).thenReturn(bidNtceNo);
+        when(item.bidNtceOrd()).thenReturn(bidNtceOrd);
         return item;
     }
 }

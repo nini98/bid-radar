@@ -77,29 +77,30 @@ public class G2bNoticeMapper {
     }
 
     /**
-     * 참가가능지역 행을 공고번호별 지역 목록(", "로 이어 붙인 값)으로 모은다.
-     * 재공고로 차수가 여러 개면 가장 최근 차수의 지역만 쓰고, 지역은 제한순번 순서로 중복 없이 둔다.
+     * 참가가능지역 행을 공고번호 → 차수 → 지역 목록(", "로 이어 붙인 값)으로 모은다. 지역은 제한순번 순서로 중복 없이 둔다.
+     * 어느 차수를 쓸지는 공고 목록의 최신 차수로 정한다. 제한이 풀린 차수는 지역 행에 나타나지 않기 때문이다.
      */
-    public Map<String, String> toRegionRestrictions(List<G2bRegionRestrictionItem> rows) {
-        Map<String, List<G2bRegionRestrictionItem>> byNotice = rows.stream()
+    public Map<String, Map<Integer, String>> toRegionRestrictions(List<G2bRegionRestrictionItem> rows) {
+        Map<String, Map<Integer, List<G2bRegionRestrictionItem>>> grouped = rows.stream()
                 .filter(row -> row.bidNtceNo() != null && row.prtcptPsblRgnNm() != null && !row.prtcptPsblRgnNm().isBlank())
-                .collect(Collectors.groupingBy(G2bRegionRestrictionItem::bidNtceNo));
+                .collect(Collectors.groupingBy(G2bRegionRestrictionItem::bidNtceNo,
+                        Collectors.groupingBy(row -> parseOrder(row.bidNtceOrd()))));
 
-        Map<String, String> result = new HashMap<>();
-        byNotice.forEach((noticeNo, noticeRows) -> {
-            int latestOrd = noticeRows.stream().mapToInt(row -> parseOrder(row.bidNtceOrd())).max().orElse(0);
-            List<String> names = noticeRows.stream()
-                    .filter(row -> parseOrder(row.bidNtceOrd()) == latestOrd)
+        Map<String, Map<Integer, String>> result = new HashMap<>();
+        grouped.forEach((noticeNo, byOrder) -> {
+            Map<Integer, String> joined = new HashMap<>();
+            byOrder.forEach((ord, orderRows) -> joined.put(ord, RegionNames.join(orderRows.stream()
                     .sorted(Comparator.comparingInt(row -> parseOrder(row.lmtSno())))
                     .map(row -> row.prtcptPsblRgnNm().trim())
                     .distinct()
-                    .toList();
-            result.put(noticeNo, RegionNames.join(names));
+                    .toList())));
+            result.put(noticeNo, joined);
         });
         return result;
     }
 
-    private static int parseOrder(String s) {
+    /** 차수·순번 문자열("000", "1")을 숫자로 바꾼다. 비어 있거나 숫자가 아니면 0 */
+    public static int parseOrder(String s) {
         if (s == null || s.isBlank()) return 0;
         try {
             return Integer.parseInt(s.trim());

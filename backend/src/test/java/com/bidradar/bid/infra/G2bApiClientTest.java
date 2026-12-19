@@ -233,6 +233,69 @@ class G2bApiClientTest {
                 .message().doesNotContain("testkey");
     }
 
+    @Test
+    @DisplayName("참가가능지역 페이지 사이에 같은 행이 다시 와서 다른 행이 빠지면 예외를 던진다")
+    void 참가가능지역_중복행으로_일부가_빠지면_예외() {
+        // given: 전체 2행인데 두 페이지 모두 R1 행을 줘서 R2 행이 빠졌다
+        G2bProperties properties = new G2bProperties();
+        properties.setBaseUrl("http://localhost:" + wireMockServer.port() + "/");
+        properties.setServiceKey("testkey");
+        properties.setPageSize(1);
+        G2bApiClient pagedClient = new G2bApiClient(RestClient.builder(), properties, new ObjectMapper());
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .willReturn(okJson(regionResponse(2, "R1|000|1|부산광역시"))));
+
+        // when, then
+        assertThatThrownBy(() -> pagedClient.fetchRegionRestrictions(TEST_DATE))
+                .isInstanceOf(G2bApiException.class)
+                .hasMessageContaining("중복");
+    }
+
+    @Test
+    @DisplayName("참가가능지역 응답에 전체 건수가 없으면 받은 행을 성공으로 쓰지 않고 예외를 던진다")
+    void 참가가능지역_전체건수_누락이면_예외() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .willReturn(okJson("""
+                        {"response":{"header":{"resultCode":"00","resultMsg":"정상"},
+                         "body":{"items":[{"bidNtceNo":"R1","bidNtceOrd":"000","lmtSno":"1","prtcptPsblRgnNm":"부산광역시"}],"numOfRows":10,"pageNo":1}}}
+                        """)));
+
+        // when, then
+        assertThatThrownBy(() -> client.fetchRegionRestrictions(TEST_DATE))
+                .isInstanceOf(G2bApiException.class)
+                .hasMessageContaining("전체 건수");
+    }
+
+    @Test
+    @DisplayName("참가가능지역 응답에 body가 없으면 예외를 던진다")
+    void 참가가능지역_body_누락이면_예외() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .willReturn(okJson("""
+                        {"response":{"header":{"resultCode":"00","resultMsg":"정상"}}}
+                        """)));
+
+        // when, then
+        assertThatThrownBy(() -> client.fetchRegionRestrictions(TEST_DATE))
+                .isInstanceOf(G2bApiException.class);
+    }
+
+    @Test
+    @DisplayName("참가가능지역 전체 건수가 숫자가 아니면 예외를 던진다")
+    void 참가가능지역_전체건수가_숫자가_아니면_예외() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .willReturn(okJson("""
+                        {"response":{"header":{"resultCode":"00","resultMsg":"정상"},
+                         "body":{"items":[],"numOfRows":10,"pageNo":1,"totalCount":"abc"}}}
+                        """)));
+
+        // when, then
+        assertThatThrownBy(() -> client.fetchRegionRestrictions(TEST_DATE))
+                .isInstanceOf(G2bApiException.class);
+    }
+
     /** row 형식: "공고번호|차수|제한순번|지역명" */
     private String regionResponse(int totalCount, String... rows) {
         String items = java.util.Arrays.stream(rows).map(row -> {
