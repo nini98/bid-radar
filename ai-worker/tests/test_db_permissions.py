@@ -40,6 +40,7 @@ def ids(admin_conn):
     ).fetchone()[0]
     admin_conn.commit()
     yield {"notice": notice_id, "attachment": attachment_id, "job": job_id}
+    admin_conn.execute("DELETE FROM analysis_job_attachments WHERE analysis_job_id = %s", (job_id,))
     for table, key in [
         ("analysis_jobs", job_id),
         ("bid_attachments", attachment_id),
@@ -78,6 +79,22 @@ def test_worker_can_write_analysis_tables(ids, worker_conn):
     assert replaced.rowcount == 1
 
 
+def test_worker_can_read_analysis_targets(ids, admin_conn, worker_conn):
+    admin_conn.execute(
+        "INSERT INTO analysis_job_attachments (analysis_job_id, bid_attachment_id, priority, created_at)"
+        " VALUES (%s, %s, 1, now())",
+        (ids["job"], ids["attachment"]),
+    )
+    admin_conn.commit()
+
+    row = worker_conn.execute(
+        text("SELECT bid_attachment_id, priority FROM analysis_job_attachments WHERE analysis_job_id = :job"),
+        ids,
+    ).one()
+
+    assert tuple(row) == (ids["attachment"], 1)
+
+
 def test_worker_can_read_notice_and_attachment(ids, worker_conn):
     row = worker_conn.execute(
         text(
@@ -101,6 +118,9 @@ def test_worker_can_read_notice_and_attachment(ids, worker_conn):
         " VALUES (1, 'PENDING', now(), now())",
         "UPDATE analysis_jobs SET bid_notice_id = 1",
         "DELETE FROM document_analyses",
+        "INSERT INTO analysis_job_attachments (analysis_job_id, bid_attachment_id, priority, created_at)"
+        " VALUES (1, 1, 1, now())",
+        "UPDATE analysis_job_attachments SET priority = 2",
         "SELECT password_hash FROM users",
         "SELECT company_name FROM companies",
         "CREATE TABLE worker_table (id INT)",

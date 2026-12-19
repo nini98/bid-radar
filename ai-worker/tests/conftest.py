@@ -1,6 +1,8 @@
 import atexit
 import os
 import re
+import shutil
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -30,6 +32,8 @@ _postgres = PostgresContainer("postgres:16", dbname=_DB_NAME, driver=None).start
 atexit.register(_postgres.stop)
 _ADMIN_DSN = _postgres.get_connection_url()
 _apply_migrations(_ADMIN_DSN)
+_STORAGE_ROOT = tempfile.mkdtemp(prefix="bidradar-attachments-")
+atexit.register(shutil.rmtree, _STORAGE_ROOT, ignore_errors=True)
 
 os.environ.update(
     LOG_LEVEL="INFO",
@@ -38,7 +42,13 @@ os.environ.update(
     DB_NAME=_DB_NAME,
     DB_USER=_WORKER_USER,
     DB_PASSWORD=_WORKER_PASSWORD,
+    ATTACHMENT_STORAGE_ROOT=_STORAGE_ROOT,
     MAX_DOCUMENT_CHARS="80000",
+    # 테스트는 가짜 Claude로 바꿔 끼우므로 실제 키를 쓰지 않는다
+    ANTHROPIC_API_KEY="test-key",
+    ANTHROPIC_MODEL="claude-opus-5-5",
+    ANTHROPIC_INPUT_USD_PER_MTOK="4",
+    ANTHROPIC_OUTPUT_USD_PER_MTOK="20",
 )
 
 from app.main import app  # noqa: E402
