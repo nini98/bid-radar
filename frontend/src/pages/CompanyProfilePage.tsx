@@ -10,7 +10,7 @@ import ProjectExperienceList from '../components/company/ProjectExperienceList';
 import BidPreferenceForm from '../components/company/BidPreferenceForm';
 import MatchStatusButton from '../components/company/MatchStatusButton';
 import Toast from '../components/common/Toast';
-import { REGIONS } from '../constants/region';
+import { regionOptions } from '../lib/region';
 import type { CodeItem } from '../types/code';
 import type { BidPreference, CompanyProfile, CompanyProfileRequest, ProjectExperience } from '../types/company';
 
@@ -210,8 +210,8 @@ function CompanyProfileForm({ profile, techTags, businessAreas }: CompanyProfile
                 className="w-full text-sm border border-gray-200 rounded px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-400"
               >
                 <option value="">선택 안 함</option>
-                {REGIONS.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                {regionOptions([form.region]).map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
               </select>
             </div>

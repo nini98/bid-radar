@@ -1,6 +1,7 @@
 package com.bidradar.bid.infra;
 
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
+import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
 import com.bidradar.config.G2bProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -17,6 +18,7 @@ import java.util.List;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Spring Context 없이 실행 — WireMock이 로컬 HTTP 서버 역할을 한다.
 // G2bApiClient가 실제로 HTTP 요청을 보내고 응답을 파싱하는 과정을 검증한다.
@@ -155,6 +157,94 @@ class G2bApiClientTest {
         assertThat(items).hasSize(2);
         assertThat(items.get(0).bidNtceNo()).isEqualTo("20250001");
         assertThat(items.get(1).bidNtceNo()).isEqualTo("20250002");
+    }
+
+    @Test
+    @DisplayName("참가가능지역을 여러 페이지에 걸쳐 모두 받는다")
+    void 참가가능지역_여러페이지_수집() {
+        // given: 전체 3행, 페이지 크기 2
+        G2bProperties properties = new G2bProperties();
+        properties.setBaseUrl("http://localhost:" + wireMockServer.port() + "/");
+        properties.setServiceKey("testkey");
+        properties.setPageSize(2);
+        G2bApiClient pagedClient = new G2bApiClient(RestClient.builder(), properties, new ObjectMapper());
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .withQueryParam("pageNo", equalTo("1"))
+                .willReturn(okJson(regionResponse(3, "R1|000|1|부산광역시", "R2|000|1|경기도 수원시"))));
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .withQueryParam("pageNo", equalTo("2"))
+                .willReturn(okJson(regionResponse(3, "R2|000|2|경기도 화성시"))));
+
+        // when
+        List<G2bRegionRestrictionItem> rows = pagedClient.fetchRegionRestrictions(TEST_DATE);
+
+        // then
+        assertThat(rows).extracting(G2bRegionRestrictionItem::prtcptPsblRgnNm)
+                .containsExactly("부산광역시", "경기도 수원시", "경기도 화성시");
+    }
+
+    @Test
+    @DisplayName("참가가능지역이 하나도 없는 날은 빈 목록을 반환한다")
+    void 참가가능지역_없는날은_빈목록() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .willReturn(okJson(regionResponse(0))));
+
+        // when
+        List<G2bRegionRestrictionItem> rows = client.fetchRegionRestrictions(TEST_DATE);
+
+        // then
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    @DisplayName("참가가능지역 조회가 오류 코드를 돌려주면 일부 결과를 쓰지 않도록 예외를 던진다")
+    void 참가가능지역_오류응답이면_예외() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .willReturn(okJson(errorResponse("22", "LIMITED NUMBER OF SERVICE REQUESTS EXCEEDS ERROR"))));
+
+        // when, then
+        assertThatThrownBy(() -> client.fetchRegionRestrictions(TEST_DATE))
+                .isInstanceOf(G2bApiException.class)
+                .hasMessageContaining("22");
+    }
+
+    @Test
+    @DisplayName("참가가능지역 두 번째 페이지가 실패하면 예외를 던지고, 메시지에 서비스 키를 담지 않는다")
+    void 참가가능지역_중간페이지_실패면_예외() {
+        // given
+        G2bProperties properties = new G2bProperties();
+        properties.setBaseUrl("http://localhost:" + wireMockServer.port() + "/");
+        properties.setServiceKey("testkey");
+        properties.setPageSize(1);
+        G2bApiClient pagedClient = new G2bApiClient(RestClient.builder(), properties, new ObjectMapper());
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .withQueryParam("pageNo", equalTo("1"))
+                .willReturn(okJson(regionResponse(2, "R1|000|1|부산광역시"))));
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .withQueryParam("pageNo", equalTo("2"))
+                .willReturn(serverError()));
+
+        // when, then
+        assertThatThrownBy(() -> pagedClient.fetchRegionRestrictions(TEST_DATE))
+                .isInstanceOf(G2bApiException.class)
+                .hasNoCause()
+                .message().doesNotContain("testkey");
+    }
+
+    /** row 형식: "공고번호|차수|제한순번|지역명" */
+    private String regionResponse(int totalCount, String... rows) {
+        String items = java.util.Arrays.stream(rows).map(row -> {
+            String[] f = row.split("\\|");
+            return """
+                    {"bidNtceNo":"%s","bidNtceOrd":"%s","lmtSno":"%s","prtcptPsblRgnNm":"%s","rgstDt":"2025-06-17 09:00:00","bsnsDivNm":"용역"}"""
+                    .formatted(f[0], f[1], f[2], f[3]);
+        }).collect(java.util.stream.Collectors.joining(","));
+        return """
+                {"response":{"header":{"resultCode":"00","resultMsg":"정상"},
+                 "body":{"items":[%s],"numOfRows":10,"pageNo":1,"totalCount":%d}}}
+                """.formatted(items, totalCount);
     }
 
     private String singleItemResponse(String bidNtceNo, String bidNtceNm) {

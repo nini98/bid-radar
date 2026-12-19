@@ -1,8 +1,11 @@
 package com.bidradar.bid.service;
 
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
+import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
 import com.bidradar.bid.service.command.BidNoticeCreateCommand;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +65,40 @@ class G2bNoticeMapperTest {
 
         // then
         assertThat(command.qualificationSummary()).isNull();
+    }
+
+    @Test
+    @DisplayName("참가가능지역 행을 공고번호별로 제한순번 순서대로 이어 붙인다")
+    void 참가가능지역을_공고별로_모은다() {
+        // given
+        List<G2bRegionRestrictionItem> rows = List.of(
+                new G2bRegionRestrictionItem("R1", "000", "2", "울산광역시"),
+                new G2bRegionRestrictionItem("R1", "000", "1", "부산광역시"),
+                new G2bRegionRestrictionItem("R2", "000", "1", "경기도 수원시"));
+
+        // when
+        Map<String, String> result = mapper.toRegionRestrictions(rows);
+
+        // then
+        assertThat(result).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "R1", "부산광역시, 울산광역시",
+                "R2", "경기도 수원시"));
+    }
+
+    @Test
+    @DisplayName("차수가 여러 개면 가장 최근 차수의 지역만 쓴다")
+    void 최근_차수의_지역만_쓴다() {
+        // given
+        List<G2bRegionRestrictionItem> rows = List.of(
+                new G2bRegionRestrictionItem("R1", "000", "1", "부산광역시"),
+                new G2bRegionRestrictionItem("R1", "001", "1", "경상남도"),
+                new G2bRegionRestrictionItem("R1", "001", "2", "경상남도"));
+
+        // when
+        Map<String, String> result = mapper.toRegionRestrictions(rows);
+
+        // then
+        assertThat(result).containsEntry("R1", "경상남도");
     }
 
     private G2bNoticeItem item(String mainCnsttyNm, String pubPrcrmntClsfcNm, String dtilPrdctClsfcNoNm) {

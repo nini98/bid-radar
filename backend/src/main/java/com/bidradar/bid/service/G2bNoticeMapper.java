@@ -3,6 +3,8 @@ package com.bidradar.bid.service;
 import com.bidradar.bid.domain.BidAttachment;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
+import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
+import com.bidradar.common.region.RegionNames;
 import com.bidradar.bid.service.command.BidNoticeCreateCommand;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -14,7 +16,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -68,6 +74,38 @@ public class G2bNoticeMapper {
                     item.bidNtceNo(), item.mainCnsttyNm(), item.pubPrcrmntClsfcNm(), item.dtilPrdctClsfcNoNm());
         }
         return resolved;
+    }
+
+    /**
+     * 참가가능지역 행을 공고번호별 지역 목록(", "로 이어 붙인 값)으로 모은다.
+     * 재공고로 차수가 여러 개면 가장 최근 차수의 지역만 쓰고, 지역은 제한순번 순서로 중복 없이 둔다.
+     */
+    public Map<String, String> toRegionRestrictions(List<G2bRegionRestrictionItem> rows) {
+        Map<String, List<G2bRegionRestrictionItem>> byNotice = rows.stream()
+                .filter(row -> row.bidNtceNo() != null && row.prtcptPsblRgnNm() != null && !row.prtcptPsblRgnNm().isBlank())
+                .collect(Collectors.groupingBy(G2bRegionRestrictionItem::bidNtceNo));
+
+        Map<String, String> result = new HashMap<>();
+        byNotice.forEach((noticeNo, noticeRows) -> {
+            int latestOrd = noticeRows.stream().mapToInt(row -> parseOrder(row.bidNtceOrd())).max().orElse(0);
+            List<String> names = noticeRows.stream()
+                    .filter(row -> parseOrder(row.bidNtceOrd()) == latestOrd)
+                    .sorted(Comparator.comparingInt(row -> parseOrder(row.lmtSno())))
+                    .map(row -> row.prtcptPsblRgnNm().trim())
+                    .distinct()
+                    .toList();
+            result.put(noticeNo, RegionNames.join(names));
+        });
+        return result;
+    }
+
+    private static int parseOrder(String s) {
+        if (s == null || s.isBlank()) return 0;
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     public List<BidAttachment> toAttachments(G2bNoticeItem item, BidNotice notice) {
