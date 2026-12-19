@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "입찰 공고 첨부파일을 분석하는 AI Worker"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.23.0",
     "fastapi>=0.168.1",
     "olefile>=0.47",
     "psycopg[binary]>=3.3.10",

@@ -3,13 +3,17 @@ from collections.abc import Iterator
 
 from fastapi import Request
 from sqlalchemy import URL, Engine, create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.config import Settings
 
 logger = logging.getLogger(__name__)
 
 _CONNECT_TIMEOUT_SECONDS = 3
+
+
+class Base(DeclarativeBase):
+    """ORM 모델 공통 부모. 테이블은 Flyway가 만들고 모델은 매핑만 한다 (create_all 금지)."""
 
 
 def create_db_engine(settings: Settings) -> Engine:
