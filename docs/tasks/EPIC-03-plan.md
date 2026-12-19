@@ -97,6 +97,7 @@
 | Claude 모델. Opus 5.5로 확정 (`EPIC-03-llm-analysis`). 분석 대상 파일은 `analysis_job_attachments`로 전달하기로 했다 | 5 |
 | 분석 요청 API 계약. `POST`·`GET /api/bids/{bidId}/analysis`로 확정 (`EPIC-03-analysis-api`) | 6 |
 | AI Worker 호출 구간 보호 방식. 대기 중인 작업만 실패로 바꾸는 조건부 갱신과 30분 시간 초과 정리로 확정 | 6 |
+| 결과 표시 방식. 실제 결과가 공고당 100개를 넘기도 해서 분류마다 처음 5개 + "더 보기"로 확정 (`EPIC-03-analysis-frontend`). PDF와 HWPX에서 같은 내용이 두 번 뽑히는 중복은 2차에서 병합 규칙으로 다룬다 | 7 |
 
 DB 스키마와 API 계약은 해당 태스크 착수 시 사용자 확인을 받고 Notion 02·03·05에 반영한다.
 
