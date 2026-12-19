@@ -71,6 +71,49 @@ class RegionMatchRuleTest {
         assertThat(result.score()).isEqualTo(0);
     }
 
+    @Test
+    @DisplayName("선호 시·도가 시·군·구까지 적힌 공고 지역을 포함하면 만점을 받는다")
+    void 선호_시도가_공고_시군구를_포함하면_만점() {
+        // given
+        BidNotice bid = bidNotice("경기도 수원시");
+        CompanyProfileContext profile = profile(List.of("경기도"));
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isEqualTo(10);
+        assertThat(result.reason()).isEqualTo("선호 지역 일치: 경기도 수원시");
+    }
+
+    @Test
+    @DisplayName("예전 이름으로 저장된 선호 지역도 같은 지역으로 본다")
+    void 예전_이름_선호지역도_일치() {
+        // given
+        BidNotice bid = bidNotice("전남광주통합특별시 여수시");
+        CompanyProfileContext profile = profile(List.of("전라남도"));
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("다른 시·도의 시·군·구 공고는 0점을 받는다")
+    void 다른_시도_시군구면_0점() {
+        // given
+        BidNotice bid = bidNotice("경기도 수원시");
+        CompanyProfileContext profile = profile(List.of("서울특별시"));
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isZero();
+    }
+
     private BidNotice bidNotice(String region) {
         return BidNotice.create(new BidNoticeCreateCommand(
                 "EXT-1", "G2B", "테스트 공고", null, null, region, null, null, null, null,

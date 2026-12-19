@@ -1,5 +1,5 @@
 import type { BidPreference } from '../../types/company';
-import { REGIONS } from '../../constants/region';
+import { regionOptions } from '../../lib/region';
 import { BID_TYPES, CONTRACT_TYPES } from '../../constants/bidPreference';
 import MultiSelect from './MultiSelect';
 
@@ -13,7 +13,7 @@ export default function BidPreferenceForm({ value, onChange }: Props) {
     <div className="space-y-4">
       <MultiSelect
         label="선호 지역"
-        options={REGIONS.map((r) => ({ value: r, label: r }))}
+        options={regionOptions(value.preferredRegions)}
         selected={value.preferredRegions}
         onChange={(next) => onChange({ ...value, preferredRegions: next })}
       />

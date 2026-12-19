@@ -1,3 +1,4 @@
+import { formatRegionRestriction } from '../../lib/region';
 import type { BidNoticeDetail } from '../../types/bid';
 import { formatBudget } from '../../lib/format';
 
@@ -33,7 +34,9 @@ export default function BidDetailInfoSection({ bid }: Props) {
         </div>
         <div>
           <dt className="text-gray-400">지역 제한</dt>
-          <dd className="text-gray-800">{bid.regionRestriction ?? '-'}</dd>
+          <dd className="text-gray-800" title={bid.regionRestriction || undefined}>
+            {formatRegionRestriction(bid.regionRestriction)}
+          </dd>
         </div>
       </dl>
 
