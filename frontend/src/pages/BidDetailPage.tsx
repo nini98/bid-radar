@@ -1,8 +1,10 @@
 import { Link, useParams } from 'react-router-dom';
 import { useBidDetail } from '../hooks/useBidDetail';
+import { useBidAnalysis, useRequestBidAnalysis } from '../hooks/useBidAnalysis';
 import type { ApiError } from '../lib/axios';
 import BidDetailInfoSection from '../components/bid/BidDetailInfoSection';
 import BidMatchSection from '../components/bid/BidMatchSection';
+import BidAnalysisSection from '../components/bid/BidAnalysisSection';
 import BidScheduleSection from '../components/bid/BidScheduleSection';
 import BidAttachmentSection from '../components/bid/BidAttachmentSection';
 import BidPlaceholderSection from '../components/bid/BidPlaceholderSection';
@@ -14,6 +16,10 @@ export default function BidDetailPage() {
 
   const { data: bid, isLoading, isError, error, refetch } = useBidDetail(numericBidId);
   const isNotFound = isError && (error as ApiError).resultCode === '404';
+
+  // 분석은 상세와 별도로 불러온다. 분석 정보를 못 불러와도 상세 화면의 나머지는 그대로 보인다.
+  const analysis = useBidAnalysis(numericBidId);
+  const requestAnalysis = useRequestBidAnalysis(numericBidId);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -53,10 +59,19 @@ export default function BidDetailPage() {
           <>
             <BidDetailInfoSection bid={bid} />
             <BidMatchSection matchResult={bid.matchResult} />
+            <BidAnalysisSection
+              analysis={analysis.data}
+              isLoading={analysis.isLoading}
+              // 진행 중 확인이 한 번 실패해도 이미 받은 상태는 계속 보여주고, 다음 확인을 기다린다
+              loadError={analysis.isError && !analysis.data ? analysis.error.message : null}
+              onReload={() => analysis.refetch()}
+              attachments={bid.attachments}
+              isRequesting={requestAnalysis.isPending}
+              requestError={requestAnalysis.isError ? requestAnalysis.error.message : null}
+              onRequest={() => requestAnalysis.mutate()}
+            />
             <BidScheduleSection bid={bid} />
             <BidAttachmentSection attachments={bid.attachments} />
-            <BidPlaceholderSection title="AI 요약" />
-            <BidPlaceholderSection title="위험 요인" />
             <BidPlaceholderSection title="유사 공고" />
           </>
         )}
