@@ -1,5 +1,5 @@
 import type { ApiError } from './axios';
-import type { AnalysisDetail, AnalysisJob, BidAnalysisResult } from '../types/analysis';
+import type { AnalysisDetail, AnalysisJob, AnalysisRequestResult, BidAnalysisResult } from '../types/analysis';
 import type { BidAttachment } from '../types/bid';
 
 /**
@@ -94,4 +94,22 @@ export function resolveSourceFileNames(sourceAttachmentIds: number[], attachment
  */
 export function isAnalysisConflict(error: unknown): boolean {
   return error instanceof Error && (error as ApiError).resultCode === '409';
+}
+
+/**
+ * 분석 요청이 받아들여졌을 때, 재조회 전에 화면 상태를 "분석 중"으로 바꾼다.
+ * 이전 결과는 그대로 두므로 "이전 분석 결과"로 계속 보인다. 대상 파일은 재조회로 채워진다.
+ */
+export function markAnalysisRequested(detail: AnalysisDetail, requested: AnalysisRequestResult): AnalysisDetail {
+  return {
+    ...detail,
+    latestJob: {
+      jobId: requested.jobId,
+      status: requested.status,
+      errorMessage: null,
+      requestedAt: new Date().toISOString(),
+      finishedAt: null,
+      documents: [],
+    },
+  };
 }

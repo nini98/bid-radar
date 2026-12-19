@@ -1,7 +1,8 @@
 import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchBidAnalysis, requestBidAnalysis } from '../api/analysis';
-import { isAnalysisConflict, shouldPollAnalysis } from '../lib/analysisView';
+import { isAnalysisConflict, markAnalysisRequested, shouldPollAnalysis } from '../lib/analysisView';
+import type { AnalysisDetail } from '../types/analysis';
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -34,8 +35,19 @@ export function useRequestBidAnalysis(bidId: number) {
         throw error;
       }
     },
-    // 무효화 Promise를 반환해 재조회가 끝날 때까지 pending을 유지한다. 그래야 "분석 중"이 보이기 전에 버튼이 다시 눌리지 않는다.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: bidAnalysisQueryKey(bidId) }),
+    // 재조회 Promise를 반환해 끝날 때까지 pending을 유지한다. 그래야 "분석 중"이 보이기 전에 버튼이 다시 눌리지 않는다.
+    onSuccess: (requested) => {
+      const queryKey = bidAnalysisQueryKey(bidId);
+      if (requested) {
+        // 작업이 만들어졌으니 응답만으로 "분석 중"을 먼저 반영한다. 바로 뒤 재조회가 실패해도
+        // 진행 중 상태라 주기적 확인이 이어지고, 다음 확인에서 실제 상태를 받는다.
+        queryClient.setQueryData<AnalysisDetail>(queryKey, (old) => old && markAnalysisRequested(old, requested));
+        return queryClient.invalidateQueries({ queryKey });
+      }
+      // 409는 작업 번호를 모르므로 재조회로만 상태를 알 수 있다. 재조회가 실패하면 요청 실패로 보여줘
+      // 버튼을 다시 누를 수 있게 한다 (다시 누르면 또 409를 받고 재조회한다).
+      return queryClient.invalidateQueries({ queryKey }, { throwOnError: true });
+    },
     onSettled: () => {
       isRequestingRef.current = false;
     },

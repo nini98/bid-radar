@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getAnalysisView, isAnalysisConflict, resolveSourceFileNames, shouldPollAnalysis } from './analysisView';
+import {
+  getAnalysisView,
+  isAnalysisConflict,
+  markAnalysisRequested,
+  resolveSourceFileNames,
+  shouldPollAnalysis,
+} from './analysisView';
 import type { ApiError } from './axios';
 import type {
   AnalysisDetail,
@@ -172,5 +178,16 @@ describe('isAnalysisConflict', () => {
     expect(isAnalysisConflict(apiError('500'))).toBe(false);
     expect(isAnalysisConflict(apiError(null))).toBe(false);
     expect(isAnalysisConflict(new Error('네트워크 오류'))).toBe(false);
+  });
+});
+
+describe('markAnalysisRequested', () => {
+  it('요청한 작업을 진행 중으로 반영하고, 이전 결과는 이전 결과로 남긴다', () => {
+    const marked = markAnalysisRequested(detail({ latestJob: job(1, 'FAILED'), result: result(1) }), { jobId: 2, status: 'PENDING' });
+    const view = getAnalysisView(marked);
+    expect(view.phase).toBe('IN_PROGRESS');
+    expect(view.latestJob?.jobId).toBe(2);
+    expect(view.isPreviousResult).toBe(true);
+    expect(shouldPollAnalysis(marked)).toBe(true);
   });
 });
