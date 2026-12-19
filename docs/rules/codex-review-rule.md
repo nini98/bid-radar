@@ -58,7 +58,17 @@ source ~/.bashrc
 
 **Codex GitHub App의 push 자동 트리거는 간헐적으로만 작동한다** (2026-07-13 실측: PR#11에서 fix push 4건 중 2건만 자동 반응, 나머지 2건은 완전 침묵 — OpenAI 쪽의 알려진 버그, [openai/codex#15477](https://github.com/openai/codex/issues/15477) 참고). "PR을 열면 항상 자동 리뷰, 이후 push엔 항상 무반응"이 아니라 **push마다 결과가 다를 수 있다는 전제로 접근한다.**
 
-Codex 앱은 이 저장소에 check run이나 commit status를 남기지 않는다(`gh pr checks`, `statusCheckRollup` 둘 다 항상 빈 값 — 2026-07-13 확인). 즉 "이번 push를 실제로 실행했는지"를 확정해주는 API 신호는 없고, 아래 세 엔드포인트로 간접 판단할 수밖에 없다.
+Codex 앱은 이 저장소에 check run이나 commit status를 남기지 않는다(`gh pr checks`, `statusCheckRollup` 둘 다 항상 빈 값 — 2026-07-13 확인). 대신 **Codex의 PR 요약 대화 코멘트**(본문에 `<!-- codex-pull-request-review-summary -->`가 있는 봇 코멘트)에 숨은 리뷰 상태 JSON이 들어 있다. 이것이 "이번 커밋을 리뷰했는지"를 확정해주는 유일한 신호다 (2026-12-19 PR #68, #69, #71에서 확인).
+
+```
+<!-- codex-review-state:v1 {"code_review":{"commit_sha":"…","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"},…} -->
+```
+
+- `code_review.commit_sha`: 이 상태가 가리키는 커밋. Codex는 리뷰할 때마다 같은 코멘트를 고쳐 쓰므로, 이전 커밋의 상태가 남아 있을 수 있다.
+- `code_review.status`: 리뷰 중에는 `"running"`, 끝나면 `"completed"`.
+- `code_review.has_any_findings`: 그 커밋 리뷰에서 지적이 있었는지.
+
+이 코멘트가 없거나 형식이 바뀌었으면, 아래 세 엔드포인트로 간접 판단한다.
 
 전체 흐름:
 
@@ -96,6 +106,12 @@ fetch "https://api.github.com/repos/nini98/bid-radar/issues/{PR번호}/reactions
 
 `fetch`가 오류를 리턴하면(1번 curl이 실패하면) 그 자체를 "findings/코멘트 없음"으로 취급하지 않고 호출 자체를 실패로 중단한다.
 
+**먼저 2번 결과에서 리뷰 상태를 본다.** 봇 코멘트 중 `codex-review-state:v1`가 들어 있는 것을 찾아 JSON을 읽는다.
+
+- `commit_sha`가 1번의 HEAD SHA와 같고 `status`가 `"completed"`이면 리뷰가 끝난 것이다. 아니면(이전 커밋 SHA이거나 `"running"`) 아직 안 끝난 것이므로 기다렸다가 다시 확인한다.
+- 끝났고 `has_any_findings`가 `false`이면 클린이다.
+- 끝났고 `has_any_findings`가 `true`이면, 지적 내용은 아래 인라인 리뷰 코멘트 기준으로 찾아 읽는다.
+
 세 엔드포인트는 판단 방식이 다르다.
 
 - **인라인 리뷰 코멘트**: `user.login`이 `chatgpt-codex-connector[bot]`이면서 `original_commit_id`가 1번에서 기록한 push 후 HEAD SHA와 일치하는 것이 있으면 findings로 간주한다. `created_at`만으로는 지연 실행된 이전 커밋 대상 코멘트와 구분이 안 되므로, 커밋 ID 일치를 기준으로 쓴다.
@@ -103,8 +119,8 @@ fetch "https://api.github.com/repos/nini98/bid-radar/issues/{PR번호}/reactions
 - **PR 대화 코멘트**: `user.login`이 봇이고 `created_at`이 push 시각 이후인 것이 있으면 내용을 읽고 실행 오류인지 확인한다 (대화 코멘트는 커밋에 안 묶이므로 `commit_id`가 없다 — `created_at`으로만 판단).
 - **리액션은 "findings 없음"의 결정적 신호로 쓰지 않는다.** GitHub Reactions API는 같은 사용자가 같은 `content`(`+1`)를 다시 남기면 새 항목을 만들지 않고 기존 리액션을 그대로 반환하므로, 한 번이라도 Codex 봇의 `+1`이 남은 PR에서는 이후 push가 findings 없이 끝나도 `created_at`이 갱신되지 않는다. 리액션은 "이 PR이 과거에 최소 한 번은 리뷰된 적이 있다"는 참고 정보로만 쓴다.
 
-4. 수 분(10분 이상) 기다려도 위 기준의 새 리뷰 코멘트/대화 코멘트가 없으면, 2번에서 이미 트리거를 보냈으므로 재트리거하지 않고 조금 더 기다린 뒤 다시 3번 방식으로 재확인한다.
-5. findings나 실행 오류가 있으면 처리 후 다시 1번으로 돌아간다. 충분히 기다려도(20~30분) 새 리뷰 코멘트/대화 코멘트가 끝내 없다면:
+4. 수 분(10분 이상) 기다려도 리뷰 상태가 HEAD SHA의 `"completed"`가 되지 않고, 위 기준의 새 리뷰 코멘트/대화 코멘트도 없으면, 2번에서 이미 트리거를 보냈으므로 재트리거하지 않고 조금 더 기다린 뒤 다시 3번 방식으로 재확인한다.
+5. findings나 실행 오류가 있으면 처리 후 다시 1번으로 돌아간다. 리뷰 상태가 HEAD SHA의 `"completed"`이고 지적이 없으면 클린으로 종료한다. 리뷰 상태 코멘트가 없거나, 충분히 기다려도(20~30분) HEAD SHA의 `"completed"`가 되지 않고 새 리뷰 코멘트/대화 코멘트도 끝내 없다면:
    - 이 PR에 봇의 `+1` 리액션이 **한 번도 없었다면** — 트리거를 보냈는데도 응답이 전혀 없었다는 뜻이므로, 종료하지 말고 사용자에게 상황을 보고하고 GitHub PR 페이지에서 직접 확인해달라고 요청한다.
    - 이 PR에 봇의 `+1` 리액션이 **이미 있었다면** — "이번 push도 클린해서 조용한 것"과 "실행 자체가 안 된 것"을 API로는 구분할 수 없는 한계 상황이다. 자동으로 종료하지 않고, 이 사실을 사용자에게 알린 뒤 GitHub PR 페이지에서 최신 커밋 옆 리뷰 상태를 직접 확인해달라고 요청한다.
 
