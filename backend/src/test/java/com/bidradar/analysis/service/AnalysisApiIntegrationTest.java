@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.ArrayList;
@@ -48,6 +49,9 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
     AnalysisQueryService analysisQueryService;
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    ThreadPoolTaskScheduler taskScheduler;
 
     @MockitoBean
     AttachmentPreparationService attachmentPreparationService;
@@ -243,6 +247,12 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
                 .isInstanceOf(ApiException.class).extracting("resultCode").isEqualTo(ResultCode.NOT_FOUND);
         assertThatThrownBy(() -> analysisQueryService.get(-1L))
                 .isInstanceOf(ApiException.class).extracting("resultCode").isEqualTo(ResultCode.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("공고 수집이 외부 응답을 기다리며 멈춰도 멈춘 분석 정리가 돌 수 있게 스케줄러 스레드가 둘 이상이다")
+    void 스케줄러_스레드가_둘_이상이다() {
+        assertThat(taskScheduler.getPoolSize()).isGreaterThanOrEqualTo(2);
     }
 
     private Long attachment(String fileName) {
