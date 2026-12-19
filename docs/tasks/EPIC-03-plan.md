@@ -94,7 +94,7 @@
 | `bid_attachments.is_analyzed` 처리. AI Worker는 이 테이블에 쓸 수 없다 | 1 |
 | AI Worker 테스트 DB에 Flyway 스키마를 준비하는 방법 | 3 |
 | 글자 수 상한 | 4 |
-| Claude 모델 | 5 |
+| Claude 모델. Opus 5.5로 확정 (`EPIC-03-llm-analysis`). 분석 대상 파일은 `analysis_job_attachments`로 전달하기로 했다 | 5 |
 | 분석 요청 API 계약. Notion 03에는 조회(`GET /api/bids/{bidId}/analysis`)만 있다 | 6 |
 | AI Worker 호출 구간 보호 방식 | 6 |
 

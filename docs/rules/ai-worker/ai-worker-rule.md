@@ -3,7 +3,6 @@
 AI Worker(Python, FastAPI) 작업 규칙이다.
 FastAPI 기술 규칙은 `docs/rules/fastapi/`를 따르고, 이 문서는 그중 무엇을 적용하는지와 AI Worker만의 규칙을 정한다.
 
-> AI Worker 업무 규칙(분석 흐름, Chunk, 재시도)은 Epic-3 착수 시 이 문서에 추가한다.
 
 ---
 
@@ -32,6 +31,22 @@ AI Worker는 Spring Boot와 같은 PostgreSQL을 쓰되, 분석 테이블(`analy
 
 ---
 
-## 2. 코드 완료 후 점검
+## 2. 분석 흐름
+
+근거와 상황별 결과는 `docs/tasks/EPIC-03-llm-analysis.md`에 있다.
+
+- 분석 대상은 `analysis_job_attachments`에서 우선순위 순서로 읽는다. 대상 파일을 직접 고르지 않는다(선별은 Spring Boot의 일이다).
+- 작업 상태는 조건부 UPDATE로만 바꾼다. 시작은 `PENDING`일 때만, 종료는 `ANALYZING`일 때만 바꾸고, 바뀐 행이 없으면 진행하지 않는다. 같은 작업을 두 번 처리하거나 Spring Boot가 정리한 작업을 덮어쓰지 않기 위함이다.
+- Claude를 호출하는 동안 DB 트랜잭션을 열지 않는다. 결과(문서별 결과, 공고 결과, 작업 상태와 사용량)는 한 트랜잭션으로 저장한다.
+- 문서 하나의 실패는 그 문서의 `document_analyses` 실패 행으로 남기고 다른 문서 분석을 막지 않는다. 성공한 문서가 하나도 없으면 `bid_analyses`를 건드리지 않는다.
+- Claude를 호출했으면 실패해도 토큰과 비용을 `analysis_jobs`에 기록한다.
+- Claude 응답은 `stop_reason`을 먼저 확인하고 Pydantic으로 다시 검증한다. 실패하면 원래 응답을 `raw_response`에 남긴다.
+- 프롬프트를 바꾸면 `PROMPT_VERSION`을 올린다.
+- 작업 단위 자동 재시도는 하지 않는다. 일시 오류 재시도는 Anthropic SDK 기본값에 맡긴다.
+- 테스트에서는 실제 Claude를 호출하지 않는다. `get_analysis_context` 의존성을 바꿔 가짜 클라이언트를 넣는다.
+
+---
+
+## 3. 코드 완료 후 점검
 
 `ai-worker-review-rule.md`를 따른다.
