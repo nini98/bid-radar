@@ -3,7 +3,6 @@ package com.bidradar.analysis.service;
 import com.bidradar.bid.domain.BidAttachment;
 import com.bidradar.bid.infra.AttachmentDownloadException;
 import com.bidradar.bid.infra.AttachmentDownloader;
-import com.bidradar.bid.repository.BidAttachmentRepository;
 import com.bidradar.bid.service.BidAttachmentRecorder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 공고의 첨부파일 중 분석할 것을 골라 저장소에 준비한다.
+ * 분석할 첨부파일을 저장소에 준비한다. 무엇을 분석할지는 {@link AnalysisTargetSelector}로 미리 고른다.
  * 파일을 받는 동안 DB 커넥션을 잡지 않도록 이 클래스에는 트랜잭션을 걸지 않는다.
  */
 @Slf4j
@@ -21,15 +20,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AttachmentPreparationService {
 
-    private final BidAttachmentRepository bidAttachmentRepository;
-    private final AnalysisTargetSelector analysisTargetSelector;
     private final AttachmentDownloader attachmentDownloader;
     private final BidAttachmentRecorder bidAttachmentRecorder;
 
-    public AttachmentPreparation prepare(Long bidNoticeId) {
-        List<BidAttachment> targets = analysisTargetSelector.select(
-                bidAttachmentRepository.findByBidNoticeIdOrderById(bidNoticeId));
-
+    /** @param targets 우선순위 순으로 고른 분석 대상 */
+    public AttachmentPreparation prepare(Long bidNoticeId, List<BidAttachment> targets) {
         List<Long> ready = new ArrayList<>();
         List<Long> failed = new ArrayList<>();
         for (BidAttachment target : targets) {

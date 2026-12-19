@@ -42,3 +42,10 @@ app:
     max-files-per-notice: 3
     connect-timeout: 5s
     read-timeout: 30s
+  ai-worker:
+    base-url: ${AI_WORKER_BASE_URL:http://127.0.0.1:8000}
+    connect-timeout: 2s
+    read-timeout: 10s
+  analysis:
+    stale-after: 30m
+    cleanup-interval: 1m

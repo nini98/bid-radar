@@ -19,4 +19,16 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /** 분석 준비(첨부파일 다운로드, AI Worker 호출) 전용. 분석 자체는 AI Worker에서 돈다. */
+    @Bean
+    public ThreadPoolTaskExecutor analysisTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(20);
+        executor.setThreadNamePrefix("analysis-exec-");
+        executor.initialize();
+        return executor;
+    }
 }
