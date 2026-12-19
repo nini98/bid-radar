@@ -98,7 +98,8 @@ fetch "https://api.github.com/repos/nini98/bid-radar/issues/{PR번호}/reactions
 
 세 엔드포인트는 판단 방식이 다르다.
 
-- **인라인 리뷰 코멘트**: `user.login`이 `chatgpt-codex-connector[bot]`이면서 `commit_id`가 1번에서 기록한 push 후 HEAD SHA와 일치하는 것이 있으면 findings로 간주한다. `created_at`만으로는 지연 실행된 이전 커밋 대상 코멘트와 구분이 안 되므로, `commit_id` 일치를 기준으로 쓴다.
+- **인라인 리뷰 코멘트**: `user.login`이 `chatgpt-codex-connector[bot]`이면서 `original_commit_id`가 1번에서 기록한 push 후 HEAD SHA와 일치하는 것이 있으면 findings로 간주한다. `created_at`만으로는 지연 실행된 이전 커밋 대상 코멘트와 구분이 안 되므로, 커밋 ID 일치를 기준으로 쓴다.
+  - `commit_id`로 비교하지 않는다. 이전 리뷰의 코멘트가 달린 줄이 새 push에서 바뀌지 않으면 GitHub가 그 코멘트의 `commit_id`를 새 HEAD로 옮긴다. 그래서 이전 지적이 새 커밋의 findings처럼 보인다 (2026-12-19 PR #69에서 실제 발생). `original_commit_id`는 코멘트를 처음 남긴 커밋이라 바뀌지 않는다.
 - **PR 대화 코멘트**: `user.login`이 봇이고 `created_at`이 push 시각 이후인 것이 있으면 내용을 읽고 실행 오류인지 확인한다 (대화 코멘트는 커밋에 안 묶이므로 `commit_id`가 없다 — `created_at`으로만 판단).
 - **리액션은 "findings 없음"의 결정적 신호로 쓰지 않는다.** GitHub Reactions API는 같은 사용자가 같은 `content`(`+1`)를 다시 남기면 새 항목을 만들지 않고 기존 리액션을 그대로 반환하므로, 한 번이라도 Codex 봇의 `+1`이 남은 PR에서는 이후 push가 findings 없이 끝나도 `created_at`이 갱신되지 않는다. 리액션은 "이 PR이 과거에 최소 한 번은 리뷰된 적이 있다"는 참고 정보로만 쓴다.
 
