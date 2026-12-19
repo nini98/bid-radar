@@ -475,3 +475,54 @@ def test_analyze_unexpected_error_marks_failed_and_rolls_back(client, claude, da
     assert job["input_tokens"] == 1000  # 오류 전에 쓴 사용량도 남는다
     assert data.documents(job_id) == []  # 같은 트랜잭션의 문서별 결과는 되돌려졌다
     assert data.bid_analysis() is None
+
+
+def test_analyze_unresolvable_path_fails_only_that_document(client, claude, data):
+    looped = data.attachment(None)
+    loop_dir = Path(data.storage_root) / str(data.notice_id)
+    loop_dir.mkdir(parents=True, exist_ok=True)
+    (loop_dir / "loop-a").symlink_to(loop_dir / "loop-b")
+    (loop_dir / "loop-b").symlink_to(loop_dir / "loop-a")
+    data.conn.execute(
+        "UPDATE bid_attachments SET storage_path = %s, is_downloaded = true WHERE id = %s",
+        (f"{data.notice_id}/loop-a", looped),
+    )
+    succeeded = data.attachment(_document("DOC-BESIDE-LOOP"))
+    job_id = data.job([looped, succeeded])
+    claude.answers["DOC-BESIDE-LOOP"] = _message(_result("ok summary"))
+
+    _analyze(client, job_id)
+
+    job = data.job_row(job_id)
+    assert job["status"] == "PARTIAL"
+    assert job["input_tokens"] == 1000
+    assert [(d["status"], d["error_message"]) for d in data.documents(job_id)] == [
+        ("FAILED", AnalysisFailure.FILE_UNREADABLE),
+        ("SUCCESS", None),
+    ]
+
+
+def test_analyze_unexpected_document_error_fails_only_that_document(client, claude, data, monkeypatch):
+    broken = data.attachment(_document("DOC-BROKEN"))
+    succeeded = data.attachment(_document("DOC-BESIDE-BROKEN"))
+    job_id = data.job([broken, succeeded])
+    claude.answers["DOC-BESIDE-BROKEN"] = _message(_result("ok summary"))
+    original = service.extract_text
+
+    def extract_text(path, max_chars):
+        if path.stem == str(broken):
+            raise ValueError("의도한 실패")
+        return original(path, max_chars)
+
+    monkeypatch.setattr(service, "extract_text", extract_text)
+
+    _analyze(client, job_id)
+
+    job = data.job_row(job_id)
+    assert job["status"] == "PARTIAL"
+    assert job["input_tokens"] == 1000  # 다른 문서의 사용량은 남는다
+    assert [(d["status"], d["error_message"]) for d in data.documents(job_id)] == [
+        ("FAILED", AnalysisFailure.UNEXPECTED),
+        ("SUCCESS", None),
+    ]
+    assert data.bid_analysis()["summary"] == "ok summary"

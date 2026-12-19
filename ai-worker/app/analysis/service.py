@@ -98,21 +98,30 @@ def _analyze_documents(context: AnalysisContext, targets: list[_Target]) -> list
         return []
     # 문서마다 Claude 응답을 기다리는 시간이 대부분이라 동시에 보낸다. 전체 시간은 가장 긴 문서만큼 걸린다.
     with ThreadPoolExecutor(max_workers=len(targets)) as executor:
-        return list(executor.map(lambda target: _analyze_document(context, target), targets))
+        return list(executor.map(lambda target: _analyze_document_isolated(context, target), targets))
+
+
+def _analyze_document_isolated(context: AnalysisContext, target: _Target) -> _DocumentOutcome:
+    """예상하지 못한 오류도 이 문서의 실패로 남겨, 다른 문서의 결과와 사용량을 지킨다."""
+    try:
+        return _analyze_document(context, target)
+    except Exception:
+        logger.exception("첨부파일 %d 분석 중 예상하지 못한 오류", target.attachment_id)
+        return _DocumentOutcome(target, failure=AnalysisFailure.UNEXPECTED)
 
 
 def _analyze_document(context: AnalysisContext, target: _Target) -> _DocumentOutcome:
     """문서 하나를 분석한다. 이 문서의 실패는 결과에 담고, 다른 문서 분석을 막지 않는다."""
     if target.storage_path is None:
         return _DocumentOutcome(target, failure=AnalysisFailure.NOT_DOWNLOADED)
-    path = _resolve_attachment_path(context.storage_root, target.storage_path)
-    if path is None:
-        return _DocumentOutcome(target, failure=AnalysisFailure.FILE_UNREADABLE)
     try:
+        path = _resolve_attachment_path(context.storage_root, target.storage_path)
+        if path is None:
+            return _DocumentOutcome(target, failure=AnalysisFailure.FILE_UNREADABLE)
         extracted = extract_text(path, context.max_document_chars)
     except ExtractionError as e:
         return _DocumentOutcome(target, failure=e.failure.value)
-    except OSError as e:
+    except (OSError, RuntimeError) as e:  # 3.12의 resolve()는 순환 링크에 RuntimeError를 낸다
         logger.warning("첨부파일 %d을 읽지 못했습니다: %s", target.attachment_id, e)
         return _DocumentOutcome(target, failure=AnalysisFailure.FILE_UNREADABLE)
 
