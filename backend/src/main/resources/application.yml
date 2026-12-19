@@ -2,6 +2,13 @@ spring:
   application:
     name: bid-radar-backend
 
+  # @Scheduled 작업은 기본 스레드 하나를 같이 쓴다. 공고 수집이 나라장터 응답을 기다리며 멈춰도
+  # 멈춘 분석 작업 정리(app.analysis.cleanup-interval)가 계속 돌도록 스레드를 나눈다.
+  task:
+    scheduling:
+      pool:
+        size: 2
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:bidradar}
     username: ${DB_USERNAME:bidradar}
@@ -42,3 +49,10 @@ app:
     max-files-per-notice: 3
     connect-timeout: 5s
     read-timeout: 30s
+  ai-worker:
+    base-url: ${AI_WORKER_BASE_URL:http://127.0.0.1:8000}
+    connect-timeout: 2s
+    read-timeout: 10s
+  analysis:
+    stale-after: 30m
+    cleanup-interval: 1m

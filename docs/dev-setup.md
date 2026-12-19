@@ -92,6 +92,8 @@ curl http://127.0.0.1:8000/health
 ```
 
 - 기본 호스트가 `127.0.0.1`이라 이 PC에서만 접속된다. `--host 0.0.0.0`을 붙이지 않는다.
+- Backend는 `http://127.0.0.1:8000`의 AI Worker에 분석을 맡긴다. 포트를 바꾸면 Backend 실행 시 `AI_WORKER_BASE_URL`도 같이 바꾼다. AI Worker가 꺼져 있으면 분석 요청은 몇 초 뒤 "분석 서버에 연결하지 못했습니다."로 실패하고, 나머지 기능은 그대로 동작한다.
+- 분석 기능을 쓰려면 Backend와 AI Worker를 둘 다 켠다. 둘 다 같은 첨부파일 폴더를 봐야 하므로 `ATTACHMENT_STORAGE_ROOT`를 바꿨다면 양쪽 값을 맞춘다.
 - 테스트와 린트: `uv run pytest`(Docker 필요), `uv run ruff check`, `uv run ruff format --check`
 - 전용 계정 비밀번호를 바꾸려면 Backend를 **처음 실행하기 전에** `AI_WORKER_DB_PASSWORD` 환경변수를 정하고, `ai-worker/.env`의 `DB_PASSWORD`도 같은 값으로 맞춘다. 이미 V19가 적용됐다면 DB에서 `ALTER ROLE bidradar_ai_worker PASSWORD '새 비밀번호'`를 직접 실행한다.
 
