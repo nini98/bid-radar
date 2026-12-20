@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -363,6 +364,77 @@ class G2bApiClientTest {
 
         // then
         assertThat(rows).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("한 번에 받는 행 수 설정값을 요청의 numOfRows로 보낸다")
+    void 행_수_설정값을_요청에_반영() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoServc.*"))
+                .willReturn(okJson(singleItemResponse("20250001", "용역"))));
+
+        // when
+        client.fetchServiceNotices(TEST_DATE);
+
+        // then
+        wireMockServer.verify(getRequestedFor(urlPathMatching(".*getBidPblancListInfoServc.*"))
+                .withQueryParam("numOfRows", equalTo("10")));
+    }
+
+    @Test
+    @DisplayName("공고 목록 조회가 HTTP 오류로 실패하면 예외를 던지고, 메시지에 서비스 키를 담지 않는다")
+    void 공고_목록_HTTP_오류면_서비스키_없는_예외() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoServc.*"))
+                .willReturn(aResponse().withStatus(500)));
+
+        // when, then
+        assertThatThrownBy(() -> client.fetchServiceNotices(TEST_DATE))
+                .isInstanceOf(G2bApiException.class)
+                .hasNoCause()
+                .message().doesNotContain("testkey");
+    }
+
+    @Test
+    @DisplayName("나라장터가 응답을 멈추면 응답 대기 시간이 지난 뒤 서비스 키 없는 예외로 끝난다")
+    void 응답이_멈추면_대기_시간_안에_실패() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoServc.*"))
+                .willReturn(okJson(singleItemResponse("20250001", "용역")).withFixedDelay(5_000)));
+        G2bProperties properties = new G2bProperties();
+        properties.setBaseUrl("http://localhost:" + wireMockServer.port() + "/");
+        properties.setServiceKey("testkey");
+        properties.setReadTimeout(Duration.ofMillis(300));
+        G2bApiClient timeoutClient = new G2bApiClient(RestClient.builder(), properties, new ObjectMapper());
+
+        // when
+        long startedAt = System.nanoTime();
+        Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(() -> timeoutClient.fetchServiceNotices(TEST_DATE));
+        Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);
+
+        // then
+        assertThat(thrown).isInstanceOf(G2bApiException.class)
+                .hasMessageContaining("SocketTimeoutException")
+                .message().doesNotContain("testkey");
+        assertThat(elapsed).isLessThan(Duration.ofSeconds(3));
+    }
+
+    @Test
+    @DisplayName("참가가능지역 조회도 응답이 멈추면 대기 시간이 지난 뒤 예외로 끝난다")
+    void 참가가능지역_응답이_멈추면_실패() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoPrtcptPsblRgn.*"))
+                .willReturn(okJson(regionResponse(0)).withFixedDelay(5_000)));
+        G2bProperties properties = new G2bProperties();
+        properties.setBaseUrl("http://localhost:" + wireMockServer.port() + "/");
+        properties.setServiceKey("testkey");
+        properties.setReadTimeout(Duration.ofMillis(300));
+        G2bApiClient timeoutClient = new G2bApiClient(RestClient.builder(), properties, new ObjectMapper());
+
+        // when, then
+        assertThatThrownBy(() -> timeoutClient.fetchRegionRestrictions(TEST_DATE))
+                .isInstanceOf(G2bApiException.class)
+                .hasMessageContaining("SocketTimeoutException");
     }
 
     private G2bApiClient pagedClient() {

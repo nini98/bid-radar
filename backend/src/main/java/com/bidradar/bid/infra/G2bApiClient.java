@@ -8,6 +8,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -37,7 +38,11 @@ public class G2bApiClient {
     private final ObjectMapper objectMapper;
 
     public G2bApiClient(RestClient.Builder restClientBuilder, G2bProperties properties, ObjectMapper objectMapper) {
-        this.restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
+        // 대기 시간을 지정하지 않으면 나라장터가 응답을 멈췄을 때 수집이 끝나지 않는다
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(properties.getConnectTimeout());
+        requestFactory.setReadTimeout(properties.getReadTimeout());
+        this.restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).requestFactory(requestFactory).build();
         this.properties = properties;
         this.objectMapper = objectMapper;
     }
@@ -123,17 +128,7 @@ public class G2bApiClient {
     }
 
     private JsonNode fetchBodyStrict(String operation, LocalDate date, int pageNo) {
-        String responseBody;
-        try {
-            responseBody = restClient.get()
-                    .uri(URI.create(buildUrl(operation, date, pageNo)))
-                    .retrieve()
-                    .body(String.class);
-        } catch (RuntimeException e) {
-            // 원래 예외 메시지에는 ServiceKey가 담긴 요청 URL이 들어갈 수 있어 예외 종류만 남긴다
-            throw new G2bApiException("G2B 호출 실패: operation=" + operation + ", date=" + date + ", page=" + pageNo
-                    + ", error=" + e.getClass().getSimpleName());
-        }
+        String responseBody = get(operation, date, pageNo);
 
         JsonNode root;
         try {
@@ -166,14 +161,29 @@ public class G2bApiClient {
     }
 
     private PageResult fetchPage(String operation, LocalDate date, int pageNo) {
-        String url = buildUrl(operation, date, pageNo);
+        return parsePageResult(get(operation, date, pageNo), operation, date);
+    }
 
-        String responseBody = restClient.get()
-                .uri(URI.create(url))
-                .retrieve()
-                .body(String.class);
+    /** HTTP 오류·연결 실패·대기 시간 초과는 G2bApiException으로 던진다 */
+    private String get(String operation, LocalDate date, int pageNo) {
+        try {
+            return restClient.get()
+                    .uri(URI.create(buildUrl(operation, date, pageNo)))
+                    .retrieve()
+                    .body(String.class);
+        } catch (RuntimeException e) {
+            // 원래 예외 메시지에는 ServiceKey가 담긴 요청 URL이 들어갈 수 있어 예외 종류만 남긴다
+            throw new G2bApiException("G2B 호출 실패: operation=" + operation + ", date=" + date + ", page=" + pageNo
+                    + ", error=" + errorType(e));
+        }
+    }
 
-        return parsePageResult(responseBody, operation, date);
+    /** 예외 종류와 원인 예외의 종류. 대기 시간 초과(SocketTimeoutException)를 로그에서 구분할 수 있다 */
+    private static String errorType(RuntimeException e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        return root == e ? e.getClass().getSimpleName()
+                : e.getClass().getSimpleName() + "(" + root.getClass().getSimpleName() + ")";
     }
 
     private String buildUrl(String operation, LocalDate date, int pageNo) {

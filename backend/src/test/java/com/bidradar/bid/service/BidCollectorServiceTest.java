@@ -8,20 +8,26 @@ import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
 import com.bidradar.bid.service.BidNoticeProcessor.ProcessResult;
 import com.bidradar.code.service.CodeService;
+import com.bidradar.config.G2bProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,8 +39,8 @@ class BidCollectorServiceTest {
     private final G2bApiClient g2bApiClient = mock(G2bApiClient.class);
     private final BidNoticeProcessor processor = mock(BidNoticeProcessor.class);
     private final CodeService codeService = mock(CodeService.class);
-    private final BidCollectorService service =
-            new BidCollectorService(g2bApiClient, processor, new G2bNoticeMapper(new ObjectMapper()), codeService);
+    private final BidCollectorService service = new BidCollectorService(
+            g2bApiClient, processor, new G2bNoticeMapper(new ObjectMapper()), codeService, properties());
 
     private final G2bNoticeItem restricted = item("R1", "000");
     private final G2bNoticeItem unrestricted = item("R2", "000");
@@ -69,11 +75,76 @@ class BidCollectorServiceTest {
         when(g2bApiClient.fetchRegionRestrictions(DATE)).thenThrow(new G2bApiException("오류"));
 
         // when
-        service.collect(DATE);
+        boolean complete = service.collect(DATE);
 
         // then
+        verify(g2bApiClient, times(3)).fetchRegionRestrictions(DATE);
         verify(processor).process(restricted, new NoticeRestrictions(null, LicenseRestrictions.none()));
         verify(processor).process(unrestricted, new NoticeRestrictions(null, LicenseRestrictions.none()));
+        assertThat(complete).isFalse();
+    }
+
+    @Test
+    @DisplayName("참가가능지역 조회가 한 번 실패해도 다시 시도해 받으면 지역 제한을 정상으로 넘긴다")
+    void 참가가능지역_재시도에서_받으면_정상_처리() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE))
+                .thenThrow(new G2bApiException("중복 행"))
+                .thenReturn(List.of(new G2bRegionRestrictionItem("R1", "000", "1", "부산광역시")));
+
+        // when
+        boolean complete = service.collect(DATE);
+
+        // then
+        verify(g2bApiClient, times(2)).fetchRegionRestrictions(DATE);
+        verify(processor).process(restricted, new NoticeRestrictions("부산광역시", LicenseRestrictions.none()));
+        verify(processor).process(unrestricted, new NoticeRestrictions("", LicenseRestrictions.none()));
+        assertThat(complete).isTrue();
+    }
+
+    @Test
+    @DisplayName("면허제한 조회도 실패하면 다시 시도한다")
+    void 면허제한도_재시도한다() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE))
+                .thenThrow(new G2bApiException("중복 행"))
+                .thenReturn(List.of());
+
+        // when
+        boolean complete = service.collect(DATE);
+
+        // then
+        verify(g2bApiClient, times(2)).fetchLicenseLimits(DATE);
+        verify(processor).process(restricted, new NoticeRestrictions("", LicenseRestrictions.none()));
+        assertThat(complete).isTrue();
+    }
+
+    @Test
+    @DisplayName("참가가능지역과 면허제한을 모두 받으면 한 번씩만 조회하고 수집 완료(true)를 돌려준다")
+    void 모두_받으면_완료() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenReturn(List.of());
+
+        // when
+        boolean complete = service.collect(DATE);
+
+        // then
+        verify(g2bApiClient).fetchRegionRestrictions(DATE);
+        verify(g2bApiClient).fetchLicenseLimits(DATE);
+        assertThat(complete).isTrue();
+    }
+
+    @Test
+    @DisplayName("공고 목록을 받지 못하면 예외를 던지고 아무 공고도 처리하지 않는다")
+    void 공고_목록_실패면_예외() {
+        // given
+        when(g2bApiClient.fetchServiceNotices(DATE)).thenThrow(new G2bApiException("G2B 호출 실패"));
+
+        // when & then
+        assertThatThrownBy(() -> service.collect(DATE)).isInstanceOf(G2bApiException.class);
+        verify(processor, never()).process(any(), any());
     }
 
     @Test
@@ -156,6 +227,7 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
+        verify(g2bApiClient, times(3)).fetchLicenseLimits(DATE);
         verify(processor).process(restricted, new NoticeRestrictions("부산광역시", null));
         verify(processor).process(unrestricted, new NoticeRestrictions("", null));
     }
@@ -224,6 +296,14 @@ class BidCollectorServiceTest {
         // then
         verify(processor).process(eq(restricted), any());
         verify(processor).process(eq(unrestricted), any());
+    }
+
+    /** 재시도 사이에 기다리지 않는다 */
+    private static G2bProperties properties() {
+        G2bProperties properties = new G2bProperties();
+        properties.setRestrictionMaxAttempts(3);
+        properties.setRestrictionRetryDelay(Duration.ZERO);
+        return properties;
     }
 
     private static G2bNoticeItem item(String bidNtceNo, String bidNtceOrd) {
