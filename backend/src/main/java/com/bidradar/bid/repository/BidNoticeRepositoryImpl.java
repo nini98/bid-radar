@@ -5,6 +5,7 @@ import com.bidradar.bid.domain.QBidNotice;
 import com.bidradar.bid.dto.query.BidSortType;
 import com.bidradar.bid.dto.response.BidNoticeSummaryResponse;
 import com.bidradar.bid.dto.response.MatchResultSummaryResponse;
+import com.bidradar.common.region.RegionNames;
 import com.bidradar.match.domain.QBidMatchResult;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.OrderSpecifier;
@@ -28,6 +29,7 @@ public class BidNoticeRepositoryImpl implements BidNoticeRepositoryCustom {
     private final Clock clock;
     private static final QBidNotice bid = QBidNotice.bidNotice;
     private static final QBidMatchResult matchResult = QBidMatchResult.bidMatchResult;
+    private static final char LIKE_ESCAPE = '\\';
 
     @Override
     public Page<BidNoticeSummaryResponse> search(BidSearchCondition condition, Pageable pageable) {
@@ -96,6 +98,19 @@ public class BidNoticeRepositoryImpl implements BidNoticeRepositoryCustom {
         return count != null ? count : 0L;
     }
 
+    /** 시·도만 적힌 공고("경기도")와 시·군·구까지 적힌 공고("경기도 수원시"), 옛 이름 공고를 함께 찾는다 */
+    private static BooleanBuilder regionIn(String sido) {
+        BooleanBuilder region = new BooleanBuilder();
+        for (String name : RegionNames.sidoNames(sido)) {
+            region.or(bid.region.eq(name)).or(bid.region.like(escapeLike(name) + " %", LIKE_ESCAPE));
+        }
+        return region;
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
     private BooleanBuilder buildWhere(BidSearchCondition condition) {
         BooleanBuilder builder = new BooleanBuilder();
         builder.and(bid.status.eq(BidStatus.OPEN));
@@ -105,7 +120,7 @@ public class BidNoticeRepositoryImpl implements BidNoticeRepositoryCustom {
                     .or(bid.agency.containsIgnoreCase(condition.keyword())));
         }
         if (StringUtils.hasText(condition.region())) {
-            builder.and(bid.region.eq(condition.region()));
+            builder.and(regionIn(condition.region()));
         }
         if (condition.budgetMin() != null) {
             builder.and(bid.budget.goe(condition.budgetMin()));
