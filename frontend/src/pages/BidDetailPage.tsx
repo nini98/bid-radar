@@ -67,7 +67,6 @@ export default function BidDetailPage() {
               // 진행 중 확인이 한 번 실패해도 이미 받은 상태는 계속 보여주고, 다음 확인을 기다린다
               loadError={analysis.isError && !analysis.data ? analysis.error.message : null}
               onReload={() => analysis.refetch()}
-              attachments={bid.attachments}
               isRequesting={requestAnalysis.isPending}
               requestError={requestAnalysis.isError ? requestAnalysis.error.message : null}
               onRequest={() => requestAnalysis.mutate()}

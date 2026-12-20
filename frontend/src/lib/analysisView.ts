@@ -1,6 +1,11 @@
 import type { ApiError } from './axios';
-import type { AnalysisDetail, AnalysisJob, AnalysisRequestResult, BidAnalysisResult } from '../types/analysis';
-import type { BidAttachment } from '../types/bid';
+import type {
+  AnalysisDetail,
+  AnalysisJob,
+  AnalysisRequestResult,
+  AnalysisSourceFile,
+  BidAnalysisResult,
+} from '../types/analysis';
 
 /**
  * 분석 영역이 무엇을 보여줄지.
@@ -79,26 +84,12 @@ export function shouldPollAnalysis(detail: AnalysisDetail | undefined): boolean 
   return !!detail?.latestJob && ACTIVE_STATUSES.has(detail.latestJob.status);
 }
 
-export type SourceFile = Pick<BidAttachment, 'id' | 'fileName'>;
-
 /**
- * 출처 이름을 찾을 파일 목록. 상세의 첨부 목록은 현재 차수 첨부만 담으므로, 변경공고 전에 분석한 결과의 출처는
- * 분석 작업이 읽은 파일 목록에서 찾는다.
+ * 항목의 출처 첨부파일 번호를 파일 이름으로 바꾼다. 파일 목록에 없는 번호는 뺀다.
+ * 결과를 만든 작업이 읽은 파일에서 찾으므로, 변경공고로 첨부가 바뀐 뒤에도 이전 결과의 출처가 보인다.
  */
-export function sourceFilesOf(attachments: BidAttachment[], job: AnalysisJob | null): SourceFile[] {
-  const files: SourceFile[] = attachments.map(({ id, fileName }) => ({ id, fileName }));
-  const ids = new Set(files.map((file) => file.id));
-  for (const document of job?.documents ?? []) {
-    if (ids.has(document.attachmentId)) continue;
-    files.push({ id: document.attachmentId, fileName: document.fileName });
-    ids.add(document.attachmentId);
-  }
-  return files;
-}
-
-/** 항목의 출처 첨부파일 번호를 파일 이름으로 바꾼다. 파일 목록에 없는 번호는 뺀다 */
-export function resolveSourceFileNames(sourceAttachmentIds: number[], attachments: SourceFile[]): string[] {
-  const nameById = new Map(attachments.map((file) => [file.id, file.fileName]));
+export function resolveSourceFileNames(sourceAttachmentIds: number[], sourceFiles: AnalysisSourceFile[]): string[] {
+  const nameById = new Map(sourceFiles.map((file) => [file.attachmentId, file.fileName]));
   return sourceAttachmentIds.flatMap((id) => {
     const name = nameById.get(id);
     return name ? [name] : [];

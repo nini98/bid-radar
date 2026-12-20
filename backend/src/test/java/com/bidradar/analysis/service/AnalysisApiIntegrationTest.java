@@ -5,6 +5,7 @@ import com.bidradar.analysis.domain.DocumentAnalysisStatus;
 import com.bidradar.analysis.dto.response.AnalysisDetailResponse;
 import com.bidradar.analysis.dto.response.AnalysisDocumentResponse;
 import com.bidradar.analysis.dto.response.AnalysisItemResponse;
+import com.bidradar.analysis.dto.response.AnalysisSourceFileResponse;
 import com.bidradar.analysis.dto.response.AnalysisRequestResponse;
 import com.bidradar.analysis.infra.AiWorkerClient;
 import com.bidradar.common.exception.ApiException;
@@ -218,6 +219,32 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
         assertThat(response.result().qualificationRequirements())
                 .containsExactly(new AnalysisItemResponse("중소기업", List.of(rfp)));
         assertThat(response.result().checklist()).isEmpty();
+        assertThat(response.result().sourceFiles())
+                .extracting(AnalysisSourceFileResponse::attachmentId, AnalysisSourceFileResponse::fileName)
+                .containsExactly(tuple(rfp, "제안요청서.pdf"), tuple(notice, "공고문.pdf"));
+    }
+
+    @Test
+    @DisplayName("변경공고 뒤 다시 분석이 실패해도 이전 결과의 출처 파일은 이전 차수 첨부로 보인다")
+    void 변경공고_뒤_재분석이_실패해도_이전_결과의_출처가_보인다() {
+        // given
+        Long oldRfp = attachment("제안요청서.pdf");
+        Long previousJobId = finishedJob("COMPLETED", null, oldRfp);
+        successDocument(previousJobId, oldRfp, false);
+        bidAnalysis(previousJobId, "이전 요약", "[]");
+        jdbcTemplate.update("UPDATE bid_attachments SET superseded = TRUE WHERE id = ?", oldRfp);
+        Long newRfp = attachment("제안요청서_변경.pdf");
+        finishedJob("FAILED", "분석 서버에 연결하지 못했습니다.", newRfp);
+
+        // when
+        AnalysisDetailResponse response = analysisQueryService.get(noticeId);
+
+        // then
+        assertThat(response.latestJob().documents())
+                .extracting(AnalysisDocumentResponse::attachmentId).containsExactly(newRfp);
+        assertThat(response.result().sourceFiles())
+                .extracting(AnalysisSourceFileResponse::attachmentId, AnalysisSourceFileResponse::fileName)
+                .containsExactly(tuple(oldRfp, "제안요청서.pdf"));
     }
 
     @Test

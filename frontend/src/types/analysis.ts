@@ -29,6 +29,11 @@ export interface AnalysisItem {
   sourceAttachmentIds: number[];
 }
 
+export interface AnalysisSourceFile {
+  attachmentId: number;
+  fileName: string;
+}
+
 export interface BidAnalysisResult {
   /** latestJob.jobId와 다르면 최근 요청은 실패했거나 진행 중이고, 이전 결과를 보여주는 중이다 */
   jobId: number;
@@ -38,6 +43,8 @@ export interface BidAnalysisResult {
   requiredDocuments: AnalysisItem[];
   risks: AnalysisItem[];
   checklist: AnalysisItem[];
+  /** 이 결과를 만든 작업이 읽은 파일 (우선순위 순). 변경공고로 교체된 이전 차수 첨부도 담는다 */
+  sourceFiles: AnalysisSourceFile[];
 }
 
 export interface AnalysisDetail {

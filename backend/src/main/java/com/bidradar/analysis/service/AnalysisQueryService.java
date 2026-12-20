@@ -47,18 +47,23 @@ public class AnalysisQueryService {
                 .filter(attachment -> !attachment.isSuperseded())
                 .toList()).isEmpty();
 
+        Map<Long, BidAttachment> attachmentsById = attachments.stream()
+                .collect(Collectors.toMap(BidAttachment::getId, Function.identity()));
+
         AnalysisJobResponse latestJob = analysisJobRepository.findTopByBidNoticeIdOrderByIdDesc(bidNoticeId)
-                .map(job -> toJobResponse(job, attachments))
+                .map(job -> toJobResponse(job, attachmentsById))
                 .orElse(null);
+        // 결과의 출처 이름은 결과를 만든 작업이 읽은 파일에서 찾는다. 최근 작업이 실패하면 그 작업의 파일과 다를 수 있다
         BidAnalysisResponse result = bidAnalysisRepository.findByBidNoticeId(bidNoticeId)
-                .map(analysisMapper::toResultResponse)
+                .map(analysis -> analysisMapper.toResultResponse(analysis,
+                        analysisJobAttachmentRepository.findByIdAnalysisJobIdOrderByPriority(
+                                analysis.getAnalysisJob().getId()),
+                        attachmentsById))
                 .orElse(null);
         return new AnalysisDetailResponse(analyzable, latestJob, result);
     }
 
-    private AnalysisJobResponse toJobResponse(AnalysisJob job, List<BidAttachment> attachments) {
-        Map<Long, BidAttachment> attachmentsById = attachments.stream()
-                .collect(Collectors.toMap(BidAttachment::getId, Function.identity()));
+    private AnalysisJobResponse toJobResponse(AnalysisJob job, Map<Long, BidAttachment> attachmentsById) {
         Map<Long, DocumentAnalysis> documents = documentAnalysisRepository.findByAnalysisJobId(job.getId()).stream()
                 .collect(Collectors.toMap(document -> document.getBidAttachment().getId(), Function.identity()));
         return analysisMapper.toJobResponse(job,
