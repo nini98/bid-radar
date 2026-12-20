@@ -2,14 +2,12 @@ package com.bidradar.bid.service;
 
 import com.bidradar.bid.domain.BidAttachment;
 import com.bidradar.bid.domain.BidNotice;
-import com.bidradar.bid.event.BidNoticeCollectedEvent;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.repository.BidAttachmentRepository;
 import com.bidradar.bid.repository.BidNoticeRepository;
 import com.bidradar.bid.service.command.BidNoticeCreateCommand;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,7 +22,6 @@ public class BidNoticeProcessor {
     private final BidNoticeRepository bidNoticeRepository;
     private final BidAttachmentRepository bidAttachmentRepository;
     private final G2bNoticeMapper g2bNoticeMapper;
-    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 받은 행의 차수를 저장된 차수와 비교해 처리한다.
@@ -34,7 +31,8 @@ public class BidNoticeProcessor {
      *   <li>같은 차수: 참가 제한(지역, 면허)을 채우거나 갱신하고 비어 있는 분류명을 채운다.</li>
      *   <li>더 작은 차수: 아무것도 바꾸지 않는다. 지난 날짜를 다시 수집해도 이전 차수 내용이 되살아나지 않는다.</li>
      * </ul>
-     * 적합도에 반영해야 하면 BidNoticeCollectedEvent를 한 번 발행한다. 취소된 공고는 목록에 나오지 않으므로 발행하지 않는다.
+     * SKIPPED가 아니면 적합도에 쓰는 값이 바뀌었을 수 있으므로, 수집이 그날 저장을 마친 뒤 모아서 다시 계산한다
+     * ({@code BidNoticesCollectedEvent}). 여기서는 계산을 요청하지 않는다.
      */
     @Transactional
     public ProcessResult process(G2bNoticeItem item, NoticeRestrictions restrictions) {
@@ -54,7 +52,6 @@ public class BidNoticeProcessor {
             applyRestrictions(notice, restrictions);
             bidNoticeRepository.save(notice);
             saveAttachments(attachmentSource, notice);
-            publishUnlessCanceled(notice);
             return ProcessResult.SAVED;
         }
 
@@ -66,14 +63,12 @@ public class BidNoticeProcessor {
             applyRestrictions(notice, restrictions);
             boolean newerAttachments = G2bNoticeMapper.parseOrder(attachmentSource.bidNtceOrd()) > storedOrder;
             replaceAttachments(newerAttachments ? attachmentSource : item, notice);
-            publishUnlessCanceled(notice);
             return ProcessResult.REVISED;
         }
 
         boolean restrictionsChanged = applyRestrictions(notice, restrictions);
         boolean summaryFilled = notice.fillQualificationSummary(command.qualificationSummary());
         if (!restrictionsChanged && !summaryFilled) return ProcessResult.SKIPPED;
-        publishUnlessCanceled(notice);
         return ProcessResult.UPDATED;
     }
 
@@ -94,11 +89,6 @@ public class BidNoticeProcessor {
         if (!attachments.isEmpty()) {
             bidAttachmentRepository.saveAll(attachments);
         }
-    }
-
-    private void publishUnlessCanceled(BidNotice notice) {
-        if (notice.isCanceled()) return;
-        eventPublisher.publishEvent(new BidNoticeCollectedEvent(notice.getId()));
     }
 
     /** 둘 다 적용해야 하므로 단락 평가(||)를 쓰지 않는다 */

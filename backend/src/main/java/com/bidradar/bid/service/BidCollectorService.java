@@ -1,6 +1,7 @@
 package com.bidradar.bid.service;
 
 import com.bidradar.bid.domain.LicenseRestrictions;
+import com.bidradar.bid.event.BidNoticesCollectedEvent;
 import com.bidradar.bid.infra.G2bApiClient;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.service.BidNoticeProcessor.ProcessResult;
@@ -8,6 +9,7 @@ import com.bidradar.code.service.CodeService;
 import com.bidradar.config.G2bProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -30,6 +32,7 @@ public class BidCollectorService {
     private final G2bNoticeMapper g2bNoticeMapper;
     private final CodeService codeService;
     private final G2bProperties properties;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 그날 공고를 수집한다. 공고 목록을 받지 못하면 예외를 던진다.
@@ -56,6 +59,7 @@ public class BidCollectorService {
         Map<ProcessResult, Integer> counts = new EnumMap<>(ProcessResult.class);
         int failed = 0;
         int olderOrderRows = 0;
+        List<String> changedNoticeIds = new ArrayList<>();
         for (G2bNoticeItem item : items) {
             Integer order = latestOrders.get(item.bidNtceNo());
             // 같은 날 여러 차수가 오면 최신 차수 행만 처리한다. 공고 내용과 참가 제한이 한 번에 최신 차수로 맞춰진다
@@ -70,6 +74,7 @@ public class BidCollectorService {
                 ProcessResult result = processor.process(item, restrictions,
                         attachmentSources.getOrDefault(item.bidNtceNo(), item));
                 counts.merge(result, 1, Integer::sum);
+                if (result != ProcessResult.SKIPPED) changedNoticeIds.add(item.bidNtceNo());
             } catch (Exception e) {
                 failed++;
                 log.error("공고 저장 실패: bidNtceNo={}", item.bidNtceNo(), e);
@@ -81,7 +86,20 @@ public class BidCollectorService {
                 counts.getOrDefault(ProcessResult.UPDATED, 0), counts.getOrDefault(ProcessResult.SKIPPED, 0),
                 olderOrderRows, failed,
                 regionRestrictions != null ? "성공" : "실패", licenseRestrictions != null ? "성공" : "실패");
+        requestRecalculation(date, changedNoticeIds);
         return regionRestrictions != null && licenseRestrictions != null && failed == 0;
+    }
+
+    /**
+     * 그날 저장을 마친 뒤 바뀐 공고를 한 번에 다시 계산하게 한다. 공고마다 스레드풀에 작업을 넣으면 대량 수집에서
+     * 대기열이 넘쳐 거부되므로(Issue #80) 이 스레드에서 차례로 처리한다. 재계산 오류는 수집 결과에 영향을 주지 않는다.
+     */
+    private void requestRecalculation(LocalDate date, List<String> changedNoticeIds) {
+        try {
+            eventPublisher.publishEvent(new BidNoticesCollectedEvent(date, List.copyOf(changedNoticeIds)));
+        } catch (Exception e) {
+            log.error("적합도 재계산 요청 실패, 수집 결과는 유지한다: date={}, 공고={}건", date, changedNoticeIds.size(), e);
+        }
     }
 
     /**

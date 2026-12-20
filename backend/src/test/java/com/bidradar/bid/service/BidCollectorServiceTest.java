@@ -1,6 +1,7 @@
 package com.bidradar.bid.service;
 
 import com.bidradar.bid.domain.LicenseRestrictions;
+import com.bidradar.bid.event.BidNoticesCollectedEvent;
 import com.bidradar.bid.infra.G2bApiClient;
 import com.bidradar.bid.infra.G2bApiException;
 import com.bidradar.bid.infra.dto.G2bLicenseLimitItem;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -24,12 +26,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class BidCollectorServiceTest {
@@ -39,8 +43,9 @@ class BidCollectorServiceTest {
     private final G2bApiClient g2bApiClient = mock(G2bApiClient.class);
     private final BidNoticeProcessor processor = mock(BidNoticeProcessor.class);
     private final CodeService codeService = mock(CodeService.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final BidCollectorService service = new BidCollectorService(
-            g2bApiClient, processor, new G2bNoticeMapper(new ObjectMapper()), codeService, properties());
+            g2bApiClient, processor, new G2bNoticeMapper(new ObjectMapper()), codeService, properties(), eventPublisher);
 
     private final G2bNoticeItem restricted = item("R1", "000");
     private final G2bNoticeItem unrestricted = item("R2", "000");
@@ -150,6 +155,69 @@ class BidCollectorServiceTest {
         // then
         verify(processor).process(eq(unrestricted), any(), any());
         assertThat(complete).isFalse();
+    }
+
+    @Test
+    @DisplayName("저장이 모두 끝난 뒤 저장·갱신된 공고만 모아 재계산을 한 번 요청한다. 변화 없는 공고와 이전 차수 행은 빠진다")
+    void 저장이_끝난_뒤_바뀐_공고만_모아_한_번_요청한다() {
+        // given
+        G2bNoticeItem revised = item("R3", "001");
+        G2bNoticeItem previous = item("R3", "000");
+        G2bNoticeItem unchanged = item("R4", "000");
+        when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of(revised, previous, unchanged));
+        when(processor.process(eq(revised), any(), any())).thenReturn(ProcessResult.REVISED);
+        when(processor.process(eq(unrestricted), any(), any())).thenReturn(ProcessResult.UPDATED);
+        when(processor.process(eq(unchanged), any(), any())).thenReturn(ProcessResult.SKIPPED);
+
+        // when
+        service.collect(DATE);
+
+        // then
+        InOrder inOrder = inOrder(processor, eventPublisher);
+        inOrder.verify(processor, times(4)).process(any(), any(), any());
+        inOrder.verify(eventPublisher).publishEvent(new BidNoticesCollectedEvent(DATE, List.of("R1", "R2", "R3")));
+        verifyNoMoreInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("일부 공고 저장이 실패해도 저장된 공고는 재계산 요청에 들어간다")
+    void 저장_실패가_있어도_저장된_공고는_요청한다() {
+        // given
+        when(processor.process(eq(restricted), any(), any())).thenThrow(new IllegalStateException("저장 실패"));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(eventPublisher).publishEvent(new BidNoticesCollectedEvent(DATE, List.of("R2")));
+    }
+
+    @Test
+    @DisplayName("바뀐 공고가 없어도 빈 목록으로 한 번 요청한다 (재계산 쪽에서 0건으로 기록)")
+    void 바뀐_공고가_없으면_빈_목록() {
+        // given
+        when(processor.process(any(), any(), any())).thenReturn(ProcessResult.SKIPPED);
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(eventPublisher).publishEvent(new BidNoticesCollectedEvent(DATE, List.of()));
+    }
+
+    @Test
+    @DisplayName("재계산이 오류를 내도 수집 결과(완료 여부)는 바뀌지 않는다")
+    void 재계산_오류는_수집_결과에_영향이_없다() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenReturn(List.of());
+        doThrow(new IllegalStateException("재계산 실패")).when(eventPublisher).publishEvent(any(Object.class));
+
+        // when
+        boolean complete = service.collect(DATE);
+
+        // then
+        assertThat(complete).isTrue();
     }
 
     @Test

@@ -2,37 +2,38 @@ package com.bidradar.match.event;
 
 import com.bidradar.auth.domain.User;
 import com.bidradar.bid.domain.BidNotice;
-import com.bidradar.bid.event.BidNoticeCollectedEvent;
+import com.bidradar.bid.event.BidNoticesCollectedEvent;
 import com.bidradar.bid.repository.BidNoticeRepository;
 import com.bidradar.bid.service.command.BidNoticeCreateCommand;
 import com.bidradar.company.domain.Company;
 import com.bidradar.company.repository.CompanyRepository;
 import com.bidradar.match.service.MatchCalculationService;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.core.task.TaskExecutor;
-import org.springframework.core.task.TaskRejectedException;
 
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class BidMatchEventListenerTest {
+
+    private static final LocalDate DATE = LocalDate.of(2026, 7, 27);
 
     @Mock
     BidNoticeRepository bidNoticeRepository;
@@ -40,146 +41,138 @@ class BidMatchEventListenerTest {
     CompanyRepository companyRepository;
     @Mock
     MatchCalculationService matchCalculationService;
-    @Mock
-    TaskExecutor matchTaskExecutor;
 
     @InjectMocks
     BidMatchEventListener listener;
 
-    private final BidNotice bid = BidNotice.create(new BidNoticeCreateCommand(
-            "EXT-1", "G2B", "테스트 공고", null, null, null, null, null, null, null,
-            null, null, null, null, null, null, 0, false));
+    private final BidNotice bid1 = bid("EXT-1", false);
+    private final BidNotice bid2 = bid("EXT-2", false);
     private final Company companyA = Company.create(User.create("a@bidradar.com", "hash", "회사A"), "회사A");
     private final Company companyB = Company.create(User.create("b@bidradar.com", "hash", "회사B"), "회사B");
 
-    @BeforeEach
-    void setUp() {
-        // matchTaskExecutor는 @Async 대신 리스너가 직접 호출하는 대상이라, 테스트에서는
-        // "제출된 작업을 즉시 동기 실행"하도록 스텁해야 기존처럼 결정론적으로 검증할 수 있다.
-        // lenient(): 제출 거부를 검증하는 테스트에서는 이 기본 스텁이 재정의되어 쓰이지 않으므로,
-        // strict stubbing이 "사용되지 않은 스텁"으로 오인하지 않게 한다.
-        lenient().doAnswer(invocation -> {
-            Runnable task = invocation.getArgument(0);
-            task.run();
-            return null;
-        }).when(matchTaskExecutor).execute(any());
-    }
-
     @Test
-    @DisplayName("전체 회사에 대해 매칭 계산을 수행한다")
-    void 전체_회사에_대해_매칭계산을_수행한다() {
+    @DisplayName("받은 공고 전체를 모든 회사에 대해 차례로 계산한다")
+    void 받은_공고를_모든_회사에_대해_계산한다() {
         // given
-        given(bidNoticeRepository.findById(1L)).willReturn(Optional.of(bid));
-        given(companyRepository.findAll()).willReturn(List.of(companyA, companyB));
+        when(companyRepository.findAll()).thenReturn(List.of(companyA, companyB));
+        when(bidNoticeRepository.findByExternalNoticeIdIn(List.of("EXT-1", "EXT-2"))).thenReturn(List.of(bid1, bid2));
 
         // when
-        listener.handle(new BidNoticeCollectedEvent(1L));
+        listener.handle(new BidNoticesCollectedEvent(DATE, List.of("EXT-1", "EXT-2")));
 
         // then
-        verify(matchCalculationService).calculateAndSave(bid, companyA);
-        verify(matchCalculationService).calculateAndSave(bid, companyB);
+        verify(matchCalculationService).calculateAndSave(bid1, companyA);
+        verify(matchCalculationService).calculateAndSave(bid1, companyB);
+        verify(matchCalculationService).calculateAndSave(bid2, companyA);
+        verify(matchCalculationService).calculateAndSave(bid2, companyB);
+        verify(companyRepository, times(1)).findAll();
     }
 
     @Test
-    @DisplayName("한 회사의 매칭 계산이 실패해도 나머지 회사는 계속 처리된다")
-    void 한_회사가_실패해도_나머지는_계속_처리된다() {
+    @DisplayName("취소된 공고는 계산하지 않는다")
+    void 취소된_공고는_계산하지_않는다() {
         // given
-        given(bidNoticeRepository.findById(1L)).willReturn(Optional.of(bid));
-        given(companyRepository.findAll()).willReturn(List.of(companyA, companyB));
-        doThrow(new RuntimeException("계산 실패")).when(matchCalculationService).calculateAndSave(bid, companyA);
+        BidNotice canceled = bid("EXT-3", true);
+        when(companyRepository.findAll()).thenReturn(List.of(companyA));
+        when(bidNoticeRepository.findByExternalNoticeIdIn(any())).thenReturn(List.of(bid1, canceled));
 
         // when
-        listener.handle(new BidNoticeCollectedEvent(1L));
+        listener.handle(new BidNoticesCollectedEvent(DATE, List.of("EXT-1", "EXT-3")));
 
         // then
-        verify(matchCalculationService).calculateAndSave(bid, companyB);
+        verify(matchCalculationService).calculateAndSave(bid1, companyA);
+        verify(matchCalculationService, never()).calculateAndSave(eq(canceled), any());
     }
 
     @Test
-    @DisplayName("대상 공고를 찾을 수 없으면 매칭 계산을 수행하지 않는다")
-    void 공고를_찾을수없으면_매칭계산을_수행하지않는다() {
+    @DisplayName("한 조합이 실패하면 그 조합만 FAILED로 기록하고 나머지는 계속 계산한다")
+    void 한_조합이_실패해도_나머지는_계속한다() {
         // given
-        given(bidNoticeRepository.findById(999L)).willReturn(Optional.empty());
+        when(companyRepository.findAll()).thenReturn(List.of(companyA, companyB));
+        when(bidNoticeRepository.findByExternalNoticeIdIn(any())).thenReturn(List.of(bid1, bid2));
+        doThrow(new RuntimeException("계산 실패")).when(matchCalculationService).calculateAndSave(bid1, companyA);
 
         // when
-        listener.handle(new BidNoticeCollectedEvent(999L));
+        listener.handle(new BidNoticesCollectedEvent(DATE, List.of("EXT-1", "EXT-2")));
 
         // then
-        verify(matchCalculationService, times(0)).calculateAndSave(any(), any());
+        verify(matchCalculationService).markFailed(eq(bid1), eq(companyA), any());
+        verify(matchCalculationService).calculateAndSave(bid1, companyB);
+        verify(matchCalculationService).calculateAndSave(bid2, companyA);
+        verify(matchCalculationService).calculateAndSave(bid2, companyB);
+        verify(matchCalculationService, times(1)).markFailed(any(), any(), any());
     }
 
     @Test
-    @DisplayName("작업 제출이 거부되면 계산은 시작조차 되지 않고 전체 회사가 즉시 FAILED로 기록된다")
-    void 작업제출이_거부되면_전체_회사가_FAILED로_기록된다() {
+    @DisplayName("실패 기록 저장까지 실패해도 다음 조합은 계속 계산한다")
+    void 실패_기록이_실패해도_계속한다() {
         // given
-        doThrow(new TaskRejectedException("풀 포화")).when(matchTaskExecutor).execute(any());
-        given(bidNoticeRepository.findById(1L)).willReturn(Optional.of(bid));
-        given(companyRepository.findAll()).willReturn(List.of(companyA, companyB));
+        when(companyRepository.findAll()).thenReturn(List.of(companyA, companyB));
+        when(bidNoticeRepository.findByExternalNoticeIdIn(any())).thenReturn(List.of(bid1));
+        doThrow(new RuntimeException("계산 실패")).when(matchCalculationService).calculateAndSave(bid1, companyA);
+        doThrow(new RuntimeException("저장 실패")).when(matchCalculationService).markFailed(eq(bid1), eq(companyA), any());
 
         // when
-        listener.handle(new BidNoticeCollectedEvent(1L));
+        listener.handle(new BidNoticesCollectedEvent(DATE, List.of("EXT-1")));
 
         // then
-        verify(matchCalculationService, never()).calculateAndSave(any(), any());
-        verify(matchCalculationService).markFailedInNewTransaction(eq(bid), eq(companyA), any());
-        verify(matchCalculationService).markFailedInNewTransaction(eq(bid), eq(companyB), any());
+        verify(matchCalculationService).calculateAndSave(bid1, companyB);
     }
 
     @Test
-    @DisplayName("제출이 거부됐을 때 공고를 찾을 수 없으면 실패 기록을 시도하지 않는다")
-    void 제출거부시_공고를_찾을수없으면_실패기록을_시도하지않는다() {
+    @DisplayName("받은 공고가 없으면 회사도 공고도 조회하지 않는다")
+    void 받은_공고가_없으면_아무것도_하지_않는다() {
+        // when
+        listener.handle(new BidNoticesCollectedEvent(DATE, List.of()));
+
+        // then
+        verifyNoInteractions(companyRepository, bidNoticeRepository, matchCalculationService);
+    }
+
+    @Test
+    @DisplayName("회사가 없으면 공고를 조회하지 않고 건너뛴다")
+    void 회사가_없으면_건너뛴다() {
         // given
-        doThrow(new TaskRejectedException("풀 포화")).when(matchTaskExecutor).execute(any());
-        given(bidNoticeRepository.findById(999L)).willReturn(Optional.empty());
+        when(companyRepository.findAll()).thenReturn(List.of());
 
         // when
-        listener.handle(new BidNoticeCollectedEvent(999L));
+        listener.handle(new BidNoticesCollectedEvent(DATE, List.of("EXT-1")));
 
         // then
-        verify(companyRepository, never()).findAll();
-        verify(matchCalculationService, never()).markFailedInNewTransaction(any(), any(), any());
+        verifyNoInteractions(bidNoticeRepository, matchCalculationService);
     }
 
     @Test
-    @DisplayName("제출 거부 처리 중 한 회사의 실패 기록 저장이 또 실패해도 나머지 회사는 계속 처리된다")
-    void 제출거부처리중_한회사의_실패기록저장이_또실패해도_나머지회사는_계속처리된다() {
+    @DisplayName("회사 목록 조회가 실패해도 예외가 수집으로 넘어가지 않는다")
+    void 회사_목록_조회_실패는_넘기지_않는다() {
         // given
-        doThrow(new TaskRejectedException("풀 포화")).when(matchTaskExecutor).execute(any());
-        given(bidNoticeRepository.findById(1L)).willReturn(Optional.of(bid));
-        given(companyRepository.findAll()).willReturn(List.of(companyA, companyB));
-        doThrow(new RuntimeException("저장 실패")).when(matchCalculationService)
-                .markFailedInNewTransaction(eq(bid), eq(companyA), any());
+        when(companyRepository.findAll()).thenThrow(new RuntimeException("DB 오류"));
 
-        // when
-        listener.handle(new BidNoticeCollectedEvent(1L));
-
-        // then
-        verify(matchCalculationService).markFailedInNewTransaction(eq(bid), eq(companyB), any());
-    }
-
-    @Test
-    @DisplayName("제출 거부 처리 중 공고 재조회 자체가 예외를 던져도 예외가 전파되지 않는다")
-    void 제출거부시_공고재조회가_예외를던져도_예외가_전파되지않는다() {
-        // given
-        doThrow(new TaskRejectedException("풀 포화")).when(matchTaskExecutor).execute(any());
-        given(bidNoticeRepository.findById(1L)).willThrow(new RuntimeException("DB 오류"));
-
-        // when & then: handle()이 AFTER_COMMIT 콜백 스레드에서 동기 실행되므로, 여기서 예외가
-        // 새면 원래 트랜잭션을 커밋한 호출자(공고 수집기 등)로 그대로 전파된다.
-        assertThatCode(() -> listener.handle(new BidNoticeCollectedEvent(1L)))
+        // when // then
+        assertThatCode(() -> listener.handle(new BidNoticesCollectedEvent(DATE, List.of("EXT-1"))))
                 .doesNotThrowAnyException();
+        verifyNoInteractions(matchCalculationService);
     }
 
     @Test
-    @DisplayName("제출 거부 처리 중 회사 목록 조회 자체가 예외를 던져도 예외가 전파되지 않는다")
-    void 제출거부시_회사목록조회가_예외를던져도_예외가_전파되지않는다() {
+    @DisplayName("공고가 많으면 나눠서 읽고, 같은 공고번호가 두 번 와도 한 번만 읽는다")
+    void 공고가_많으면_나눠서_읽는다() {
         // given
-        doThrow(new TaskRejectedException("풀 포화")).when(matchTaskExecutor).execute(any());
-        given(bidNoticeRepository.findById(1L)).willReturn(Optional.of(bid));
-        given(companyRepository.findAll()).willThrow(new RuntimeException("DB 오류"));
+        when(companyRepository.findAll()).thenReturn(List.of(companyA));
+        when(bidNoticeRepository.findByExternalNoticeIdIn(anyCollection())).thenReturn(List.of());
+        List<String> ids = new java.util.ArrayList<>(IntStream.range(0, 1200).mapToObj(i -> "EXT-" + i).toList());
+        ids.add("EXT-0");
 
-        // when & then
-        assertThatCode(() -> listener.handle(new BidNoticeCollectedEvent(1L)))
-                .doesNotThrowAnyException();
+        // when
+        listener.handle(new BidNoticesCollectedEvent(DATE, ids));
+
+        // then: 500·500·200 (중복 제외 1,200건)
+        verify(bidNoticeRepository, times(3)).findByExternalNoticeIdIn(anyCollection());
+    }
+
+    private static BidNotice bid(String externalId, boolean canceled) {
+        return BidNotice.create(new BidNoticeCreateCommand(
+                externalId, "G2B", "테스트 공고", null, null, null, null, null, null, null,
+                null, null, null, null, null, null, 0, canceled));
     }
 }
