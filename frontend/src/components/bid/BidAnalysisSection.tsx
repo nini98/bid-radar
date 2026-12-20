@@ -1,5 +1,5 @@
 import type { AnalysisDetail } from '../../types/analysis';
-import { getAnalysisView, type AnalysisButton, type AnalysisView } from '../../lib/analysisView';
+import { getAnalysisView, type AnalysisButton, type AnalysisView, type RevisionNotice } from '../../lib/analysisView';
 import { formatInstant } from '../../lib/format';
 import BidAnalysisResult from './BidAnalysisResult';
 
@@ -75,6 +75,11 @@ export default function BidAnalysisSection({
               <p className="text-xs text-gray-500 mb-3">이전 분석 결과 ({formatInstant(view.result.analyzedAt)})</p>
             ) : (
               <p className="text-xs text-gray-400 mb-3">{formatInstant(view.result.analyzedAt)} 분석</p>
+            )}
+            {view.revisionNotice && (
+              <div className="mb-3">
+                <Notice tone="yellow">{REVISION_NOTICES[view.revisionNotice]}</Notice>
+              </div>
             )}
             <BidAnalysisResult result={view.result} />
           </div>
@@ -163,6 +168,13 @@ const NOTICE_TONES = {
   red: 'bg-red-50 text-red-700',
   yellow: 'bg-yellow-50 text-yellow-800',
 } as const;
+
+const REVISION_NOTICES: Record<RevisionNotice, string> = {
+  REANALYZE:
+    '분석한 뒤 변경공고가 올라와 첨부파일이 바뀌었습니다. 아래 결과는 바뀌기 전 첨부로 만든 것입니다. 다시 분석하면 바뀐 첨부로 분석합니다.',
+  NOT_ANALYZABLE:
+    '분석한 뒤 변경공고가 올라와 첨부파일이 바뀌었습니다. 아래 결과는 바뀌기 전 첨부로 만든 것입니다. 바뀐 첨부파일 중 분석할 수 있는 파일이 없습니다.',
+};
 
 function Notice({ tone, children }: { tone: keyof typeof NOTICE_TONES; children: React.ReactNode }) {
   return <div className={`rounded px-3 py-2 text-sm ${NOTICE_TONES[tone]}`}>{children}</div>;

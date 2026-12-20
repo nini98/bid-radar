@@ -23,6 +23,13 @@ export type AnalysisPhase = 'NONE' | 'IN_PROGRESS' | 'DONE' | 'FAILED';
  */
 export type AnalysisButton = 'START' | 'RETRY' | 'REANALYZE';
 
+/**
+ * 보여주는 결과가 변경공고로 바뀌기 전 첨부로 만든 것일 때의 안내.
+ * - REANALYZE: 다시 분석하면 바뀐 첨부로 분석한다
+ * - NOT_ANALYZABLE: 바뀐 첨부 중 분석할 수 있는 파일이 없다
+ */
+export type RevisionNotice = 'REANALYZE' | 'NOT_ANALYZABLE';
+
 export interface FailedDocument {
   attachmentId: number;
   fileName: string;
@@ -43,6 +50,8 @@ export interface AnalysisView {
   failedDocuments: FailedDocument[];
   /** 최근 요청에서 앞부분만 분석한 파일 이름 */
   truncatedFileNames: string[];
+  /** 결과를 만든 첨부가 변경공고로 이전 차수가 됐을 때의 안내. 아니면 null */
+  revisionNotice: RevisionNotice | null;
 }
 
 const ACTIVE_STATUSES = new Set(['PENDING', 'ANALYZING']);
@@ -76,7 +85,14 @@ export function getAnalysisView(detail: AnalysisDetail): AnalysisView {
       .filter((doc) => doc.status === 'FAILED')
       .map((doc) => ({ attachmentId: doc.attachmentId, fileName: doc.fileName, errorMessage: doc.errorMessage })),
     truncatedFileNames: documents.filter((doc) => doc.isTruncated === true).map((doc) => doc.fileName),
+    revisionNotice: toRevisionNotice(result, analyzable),
   };
+}
+
+/** 결과가 있는 동안에는 다시 분석 중이거나 실패해도 안내를 유지한다. 새 결과가 성공해야 사라진다 */
+function toRevisionNotice(result: BidAnalysisResult | null, analyzable: boolean): RevisionNotice | null {
+  if (!result?.sourceFiles.some((file) => file.superseded)) return null;
+  return analyzable ? 'REANALYZE' : 'NOT_ANALYZABLE';
 }
 
 /** 대기·분석 중일 때만 상태를 다시 확인한다. 끝났거나 분석한 적 없으면 확인하지 않는다 */
