@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -44,11 +46,12 @@ public class MatchCalculationStatusCoordinator {
      * @return 여전히 유효한 소유자여서 실패 기록까지 마쳤으면 true, 이미 다른 작업에 밀려 건너뛰었으면 false
      */
     @Transactional
-    public boolean markFailedIfOwner(BidNotice bid, Company company, String lockToken, String errorMessage) {
+    public boolean markFailedIfOwner(BidNotice bid, Company company, String lockToken, String errorMessage,
+                                     LocalDateTime attemptStartedAt) {
         if (matchCalculationStatusRepository.heartbeat(company.getId(), lockToken) == 0) {
             return false;
         }
-        matchCalculationService.markFailed(bid, company, errorMessage);
+        matchCalculationService.markFailed(bid, company, errorMessage, attemptStartedAt);
         return true;
     }
 

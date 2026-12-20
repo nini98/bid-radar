@@ -13,8 +13,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -41,6 +43,8 @@ class BidMatchEventListenerTest {
     CompanyRepository companyRepository;
     @Mock
     MatchCalculationService matchCalculationService;
+    @Spy
+    Clock clock = Clock.systemDefaultZone();
 
     @InjectMocks
     BidMatchEventListener listener;
@@ -96,11 +100,11 @@ class BidMatchEventListenerTest {
         listener.handle(new BidNoticesCollectedEvent(DATE, List.of("EXT-1", "EXT-2")));
 
         // then
-        verify(matchCalculationService).markFailed(eq(bid1), eq(companyA), any());
+        verify(matchCalculationService).markFailed(eq(bid1), eq(companyA), any(), any());
         verify(matchCalculationService).calculateAndSave(bid1, companyB);
         verify(matchCalculationService).calculateAndSave(bid2, companyA);
         verify(matchCalculationService).calculateAndSave(bid2, companyB);
-        verify(matchCalculationService, times(1)).markFailed(any(), any(), any());
+        verify(matchCalculationService, times(1)).markFailed(any(), any(), any(), any());
     }
 
     @Test
@@ -110,7 +114,7 @@ class BidMatchEventListenerTest {
         when(companyRepository.findAll()).thenReturn(List.of(companyA, companyB));
         when(bidNoticeRepository.findByExternalNoticeIdIn(any())).thenReturn(List.of(bid1));
         doThrow(new RuntimeException("계산 실패")).when(matchCalculationService).calculateAndSave(bid1, companyA);
-        doThrow(new RuntimeException("저장 실패")).when(matchCalculationService).markFailed(eq(bid1), eq(companyA), any());
+        doThrow(new RuntimeException("저장 실패")).when(matchCalculationService).markFailed(eq(bid1), eq(companyA), any(), any());
 
         // when
         listener.handle(new BidNoticesCollectedEvent(DATE, List.of("EXT-1")));

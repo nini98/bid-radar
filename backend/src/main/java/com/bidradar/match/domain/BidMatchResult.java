@@ -92,7 +92,8 @@ public class BidMatchResult {
                                          BigDecimal scoreBudget,
                                          BigDecimal scoreBusiness,
                                          String matchedKeywords,
-                                         String scoreReason) {
+                                         String scoreReason,
+                                         LocalDateTime calculatedAt) {
         BidMatchResult result = new BidMatchResult();
         result.bidNotice = bidNotice;
         result.company = company;
@@ -104,7 +105,7 @@ public class BidMatchResult {
         result.scoreBusiness = scoreBusiness;
         result.matchedKeywords = matchedKeywords;
         result.scoreReason = scoreReason;
-        result.calculatedAt = LocalDateTime.now();
+        result.calculatedAt = calculatedAt;
         result.status = BidMatchResultStatus.SUCCESS;
         result.errorMessage = null;
         return result;
@@ -113,11 +114,12 @@ public class BidMatchResult {
     /**
      * 계산이 처음부터 실패해 기존 row가 없는 경우 FAILED row를 생성한다.
      */
-    public static BidMatchResult createFailed(BidNotice bidNotice, Company company, String errorMessage) {
+    public static BidMatchResult createFailed(BidNotice bidNotice, Company company, String errorMessage,
+                                              LocalDateTime calculatedAt) {
         BidMatchResult result = new BidMatchResult();
         result.bidNotice = bidNotice;
         result.company = company;
-        result.calculatedAt = LocalDateTime.now();
+        result.calculatedAt = calculatedAt;
         result.status = BidMatchResultStatus.FAILED;
         result.errorMessage = errorMessage;
         return result;
@@ -130,7 +132,8 @@ public class BidMatchResult {
                         BigDecimal scoreBudget,
                         BigDecimal scoreBusiness,
                         String matchedKeywords,
-                        String scoreReason) {
+                        String scoreReason,
+                        LocalDateTime calculatedAt) {
         this.totalScore = totalScore;
         this.grade = grade;
         this.scoreTech = scoreTech;
@@ -139,16 +142,21 @@ public class BidMatchResult {
         this.scoreBusiness = scoreBusiness;
         this.matchedKeywords = matchedKeywords;
         this.scoreReason = scoreReason;
-        this.calculatedAt = LocalDateTime.now();
+        this.calculatedAt = calculatedAt;
         this.status = BidMatchResultStatus.SUCCESS;
         this.errorMessage = null;
+    }
+
+    /** 이 시각 이후에 시작한 계산이 성공해 저장한 결과인지. 그보다 먼저 시작해 실패한 계산이 덮지 않는다 (Issue #53) */
+    public boolean isSuccessCalculatedSince(LocalDateTime attemptStartedAt) {
+        return status == BidMatchResultStatus.SUCCESS && !calculatedAt.isBefore(attemptStartedAt);
     }
 
     /**
      * 재계산 실패 시 이전 성공 점수가 있어도 유지하지 않고 전부 비운다 — 재계산 트리거 자체가
      * 프로필/공고 데이터 변경을 의미하므로 이전 점수는 stale하다고 판단했기 때문이다 (Issue #40).
      */
-    public void markFailed(String errorMessage) {
+    public void markFailed(String errorMessage, LocalDateTime calculatedAt) {
         this.totalScore = null;
         this.grade = null;
         this.scoreTech = null;
@@ -157,7 +165,7 @@ public class BidMatchResult {
         this.scoreBusiness = null;
         this.matchedKeywords = null;
         this.scoreReason = null;
-        this.calculatedAt = LocalDateTime.now();
+        this.calculatedAt = calculatedAt;
         this.status = BidMatchResultStatus.FAILED;
         this.errorMessage = errorMessage;
     }

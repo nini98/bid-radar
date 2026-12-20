@@ -11,6 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -29,6 +31,7 @@ public class BidMatchEventListener {
     private final BidNoticeRepository bidNoticeRepository;
     private final CompanyRepository companyRepository;
     private final MatchCalculationService matchCalculationService;
+    private final Clock clock;
 
     /** 어떤 오류도 수집으로 넘기지 않는다. 수집의 저장 결과와 전날 수집 완료 판단은 재계산과 무관하다 */
     @EventListener
@@ -72,13 +75,14 @@ public class BidMatchEventListener {
 
     /** 실패하면 그 조합만 FAILED로 기록하고 false. 실패 기록이 또 실패해도 다음 조합은 계속한다 (Issue #40) */
     private boolean calculate(BidNotice bid, Company company) {
+        LocalDateTime attemptStartedAt = LocalDateTime.now(clock);
         try {
             matchCalculationService.calculateAndSave(bid, company);
             return true;
         } catch (Exception e) {
             log.error("매칭 계산 실패: bidNoticeId={}, companyId={}", bid.getId(), company.getId(), e);
             try {
-                matchCalculationService.markFailed(bid, company, buildErrorMessage(e));
+                matchCalculationService.markFailed(bid, company, buildErrorMessage(e), attemptStartedAt);
             } catch (Exception saveException) {
                 log.error("매칭 실패 상태 저장도 실패: bidNoticeId={}, companyId={}, 원본예외={}",
                         bid.getId(), company.getId(), e.toString(), saveException);

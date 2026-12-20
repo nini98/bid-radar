@@ -17,6 +17,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,7 +44,7 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
                 new BigDecimal("85.50"), MatchGrade.STRONG_REVIEW,
                 new BigDecimal("40.00"), new BigDecimal("20.00"),
                 new BigDecimal("15.00"), new BigDecimal("10.50"),
-                "[\"백엔드 개발\", \"서울\"]", "기술 태그와 지역 조건이 일치합니다."));
+                "[\"백엔드 개발\", \"서울\"]", "기술 태그와 지역 조건이 일치합니다.", LocalDateTime.now()));
 
         // when
         entityManager.clear();
@@ -68,13 +69,13 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         entityManager.persistAndFlush(BidMatchResult.create(
                 bidNotice, company,
                 new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
 
         // when // then
         assertThatThrownBy(() -> entityManager.persistAndFlush(BidMatchResult.create(
                 bidNotice, company,
                 new BigDecimal("72.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null)))
+                null, null, null, null, null, null, LocalDateTime.now())))
                 .isInstanceOf(PersistenceException.class);
     }
 
@@ -88,7 +89,7 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         Company company = entityManager.persistAndFlush(Company.create(user, "테스트 회사3"));
 
         BidMatchResult result = entityManager.persistAndFlush(
-                BidMatchResult.createFailed(bidNotice, company, "RuntimeException: 계산 중 오류"));
+                BidMatchResult.createFailed(bidNotice, company, "RuntimeException: 계산 중 오류", LocalDateTime.now()));
 
         // when
         entityManager.clear();

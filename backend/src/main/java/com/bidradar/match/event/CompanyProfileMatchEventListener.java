@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Slf4j
@@ -25,6 +27,7 @@ public class CompanyProfileMatchEventListener {
     private final BidNoticeRepository bidNoticeRepository;
     private final MatchCalculationStatusCoordinator matchCalculationStatusCoordinator;
     private final TaskExecutor matchTaskExecutor;
+    private final Clock clock;
 
     /**
      * {@code @Async}는 스레드풀 제출을 프록시 뒤에서 대신 해줘, 큐 포화로 제출 자체가 거부되면
@@ -52,6 +55,7 @@ public class CompanyProfileMatchEventListener {
             List<BidNotice> bids = bidNoticeRepository.findAll();
             for (BidNotice bid : bids) {
                 boolean stillOwner;
+                LocalDateTime attemptStartedAt = LocalDateTime.now(clock);
                 try {
                     stillOwner = matchCalculationStatusCoordinator.calculateAndSaveIfOwner(bid, company, event.lockToken());
                 } catch (Exception e) {
@@ -61,7 +65,7 @@ public class CompanyProfileMatchEventListener {
                     boolean failedRecordOwner;
                     try {
                         failedRecordOwner = matchCalculationStatusCoordinator.markFailedIfOwner(
-                                bid, company, event.lockToken(), buildErrorMessage(e));
+                                bid, company, event.lockToken(), buildErrorMessage(e), attemptStartedAt);
                     } catch (Exception saveException) {
                         log.error("매칭 실패 상태 저장도 실패: bidNoticeId={}, companyId={}, 원본예외={}",
                                 bid.getId(), company.getId(), e.toString(), saveException);
