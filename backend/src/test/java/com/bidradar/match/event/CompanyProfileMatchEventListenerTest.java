@@ -14,10 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,6 +44,8 @@ class CompanyProfileMatchEventListenerTest {
     MatchCalculationStatusCoordinator matchCalculationStatusCoordinator;
     @Mock
     TaskExecutor matchTaskExecutor;
+    @Spy
+    Clock clock = Clock.systemDefaultZone();
 
     @InjectMocks
     CompanyProfileMatchEventListener listener;
@@ -93,7 +97,7 @@ class CompanyProfileMatchEventListenerTest {
         given(bidNoticeRepository.findAll()).willReturn(List.of(bidA, bidB));
         doThrow(new RuntimeException("계산 실패"))
                 .when(matchCalculationStatusCoordinator).calculateAndSaveIfOwner(bidA, company, TOKEN);
-        given(matchCalculationStatusCoordinator.markFailedIfOwner(eq(bidA), eq(company), eq(TOKEN), any()))
+        given(matchCalculationStatusCoordinator.markFailedIfOwner(eq(bidA), eq(company), eq(TOKEN), any(), any()))
                 .willReturn(true);
         given(matchCalculationStatusCoordinator.calculateAndSaveIfOwner(bidB, company, TOKEN)).willReturn(true);
 
@@ -102,7 +106,7 @@ class CompanyProfileMatchEventListenerTest {
 
         // then
         verify(matchCalculationStatusCoordinator).calculateAndSaveIfOwner(bidB, company, TOKEN);
-        verify(matchCalculationStatusCoordinator).markFailedIfOwner(eq(bidA), eq(company), eq(TOKEN), any());
+        verify(matchCalculationStatusCoordinator).markFailedIfOwner(eq(bidA), eq(company), eq(TOKEN), any(), any());
         verify(matchCalculationStatusCoordinator).finish(1L, TOKEN, MatchCalculationStatusType.DONE);
     }
 
@@ -115,7 +119,7 @@ class CompanyProfileMatchEventListenerTest {
         doThrow(new RuntimeException("계산 실패"))
                 .when(matchCalculationStatusCoordinator).calculateAndSaveIfOwner(bidA, company, TOKEN);
         doThrow(new RuntimeException("실패 상태 저장도 실패"))
-                .when(matchCalculationStatusCoordinator).markFailedIfOwner(eq(bidA), eq(company), eq(TOKEN), any());
+                .when(matchCalculationStatusCoordinator).markFailedIfOwner(eq(bidA), eq(company), eq(TOKEN), any(), any());
         given(matchCalculationStatusCoordinator.calculateAndSaveIfOwner(bidB, company, TOKEN)).willReturn(true);
 
         // when
@@ -134,7 +138,7 @@ class CompanyProfileMatchEventListenerTest {
         given(bidNoticeRepository.findAll()).willReturn(List.of(bidA, bidB));
         doThrow(new RuntimeException("계산 실패"))
                 .when(matchCalculationStatusCoordinator).calculateAndSaveIfOwner(bidA, company, TOKEN);
-        given(matchCalculationStatusCoordinator.markFailedIfOwner(eq(bidA), eq(company), eq(TOKEN), any()))
+        given(matchCalculationStatusCoordinator.markFailedIfOwner(eq(bidA), eq(company), eq(TOKEN), any(), any()))
                 .willReturn(false);
 
         // when

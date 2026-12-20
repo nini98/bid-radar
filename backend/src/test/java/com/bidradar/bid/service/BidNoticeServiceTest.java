@@ -25,6 +25,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -123,7 +124,7 @@ class BidNoticeServiceTest {
         ReflectionTestUtils.setField(company, "id", 10L);
         BidMatchResult matchResult = BidMatchResult.create(
                 notice, company, new BigDecimal("85.00"), MatchGrade.STRONG_REVIEW,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, LocalDateTime.now());
         given(bidNoticeRepository.findById(bidId)).willReturn(Optional.of(notice));
         given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)).willReturn(List.of());
         given(companyRepository.findByUserId(userId)).willReturn(Optional.of(company));
@@ -147,7 +148,7 @@ class BidNoticeServiceTest {
         // 더 이상 숨기지 않고 그대로 내려보낸다. 점수 필드는 FAILED일 때 전부 null이다.
         Long bidId = 1L;
         ReflectionTestUtils.setField(company, "id", 10L);
-        BidMatchResult failedResult = BidMatchResult.createFailed(notice, company, "RuntimeException: 계산 중 오류");
+        BidMatchResult failedResult = BidMatchResult.createFailed(notice, company, "RuntimeException: 계산 중 오류", LocalDateTime.now());
         given(bidNoticeRepository.findById(bidId)).willReturn(Optional.of(notice));
         given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)).willReturn(List.of());
         given(companyRepository.findByUserId(userId)).willReturn(Optional.of(company));

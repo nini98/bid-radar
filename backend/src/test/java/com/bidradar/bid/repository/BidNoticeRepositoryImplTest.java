@@ -47,7 +47,7 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         entityManager.persistAndFlush(BidMatchResult.create(
                 bid, company, new BigDecimal("85.00"), MatchGrade.STRONG_REVIEW,
                 new BigDecimal("40.00"), new BigDecimal("20.00"), new BigDecimal("15.00"), new BigDecimal("10.00"),
-                "[\"백엔드\"]", "기술 태그 일치"));
+                "[\"백엔드\"]", "기술 태그 일치", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
@@ -73,7 +73,7 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner2@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 bid, company, new BigDecimal("85.00"), MatchGrade.STRONG_REVIEW,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
@@ -95,7 +95,7 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         // (Issue #40 프론트 노출 Task).
         BidNotice bid = entityManager.persistAndFlush(createBid("20250103"));
         Company company = createCompany("owner3@bidradar.com");
-        entityManager.persistAndFlush(BidMatchResult.createFailed(bid, company, "RuntimeException: 계산 중 오류"));
+        entityManager.persistAndFlush(BidMatchResult.createFailed(bid, company, "RuntimeException: 계산 중 오류", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
@@ -121,10 +121,10 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner3@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 strongBid, company, new BigDecimal("90.00"), MatchGrade.STRONG_REVIEW,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.persistAndFlush(BidMatchResult.create(
                 recommendedBid, company, new BigDecimal("65.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
@@ -147,10 +147,10 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner4@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 lowScoreBid, company, new BigDecimal("50.00"), MatchGrade.NEED_REVIEW,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.persistAndFlush(BidMatchResult.create(
                 highScoreBid, company, new BigDecimal("95.00"), MatchGrade.STRONG_REVIEW,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
@@ -173,7 +173,7 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner5@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 matchedBid, company, new BigDecimal("60.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
@@ -196,10 +196,10 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner6@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 olderBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.persistAndFlush(BidMatchResult.create(
                 newerBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
@@ -223,10 +223,10 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner7@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 firstBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.persistAndFlush(BidMatchResult.create(
                 secondBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
