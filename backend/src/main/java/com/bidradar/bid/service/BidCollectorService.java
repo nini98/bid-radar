@@ -51,16 +51,24 @@ public class BidCollectorService {
                 () -> g2bNoticeMapper.toLicenseRestrictions(g2bApiClient.fetchLicenseLimits(date)));
         registerLicenseCodes(licenseRestrictions);
         Map<String, Integer> latestOrders = latestOrders(items);
+        Map<String, G2bNoticeItem> attachmentSources = attachmentSources(items);
 
         Map<ProcessResult, Integer> counts = new EnumMap<>(ProcessResult.class);
         int failed = 0;
+        int olderOrderRows = 0;
         for (G2bNoticeItem item : items) {
+            Integer order = latestOrders.get(item.bidNtceNo());
+            // 같은 날 여러 차수가 오면 최신 차수 행만 처리한다. 공고 내용과 참가 제한이 한 번에 최신 차수로 맞춰진다
+            if (G2bNoticeMapper.parseOrder(item.bidNtceOrd()) < order) {
+                olderOrderRows++;
+                continue;
+            }
             try {
-                Integer order = latestOrders.get(item.bidNtceNo());
                 NoticeRestrictions restrictions = new NoticeRestrictions(
                         restrictionOf(regionRestrictions, item, order, ""),
                         restrictionOf(licenseRestrictions, item, order, LicenseRestrictions.none()));
-                ProcessResult result = processor.process(item, restrictions);
+                ProcessResult result = processor.process(item, restrictions,
+                        attachmentSources.getOrDefault(item.bidNtceNo(), item));
                 counts.merge(result, 1, Integer::sum);
             } catch (Exception e) {
                 failed++;
@@ -68,9 +76,10 @@ public class BidCollectorService {
             }
         }
 
-        log.info("G2B 공고 수집 완료: date={}, 신규저장={}, 기존공고갱신={}, 변화없음={}, 실패={}, 지역제한수집={}, 면허제한수집={}",
-                date, counts.getOrDefault(ProcessResult.SAVED, 0), counts.getOrDefault(ProcessResult.UPDATED, 0),
-                counts.getOrDefault(ProcessResult.SKIPPED, 0), failed,
+        log.info("G2B 공고 수집 완료: date={}, 신규저장={}, 차수변경={}, 기존공고갱신={}, 변화없음={}, 이전차수행={}, 실패={}, 지역제한수집={}, 면허제한수집={}",
+                date, counts.getOrDefault(ProcessResult.SAVED, 0), counts.getOrDefault(ProcessResult.REVISED, 0),
+                counts.getOrDefault(ProcessResult.UPDATED, 0), counts.getOrDefault(ProcessResult.SKIPPED, 0),
+                olderOrderRows, failed,
                 regionRestrictions != null ? "성공" : "실패", licenseRestrictions != null ? "성공" : "실패");
         return regionRestrictions != null && licenseRestrictions != null && failed == 0;
     }
@@ -133,6 +142,21 @@ public class BidCollectorService {
             latest.merge(item.bidNtceNo(), G2bNoticeMapper.parseOrder(item.bidNtceOrd()), Math::max);
         }
         return latest;
+    }
+
+    /**
+     * 공고별로 그날 첨부가 있는 가장 큰 차수의 행. 최신 차수가 첨부 없이 오면(첨부 없는 변경공고) 이전 차수 행을 건너뛰더라도
+     * 그 첨부를 쓸 수 있게 한다
+     */
+    private Map<String, G2bNoticeItem> attachmentSources(List<G2bNoticeItem> items) {
+        Map<String, G2bNoticeItem> sources = new HashMap<>();
+        for (G2bNoticeItem item : items) {
+            if (!g2bNoticeMapper.hasAttachments(item)) continue;
+            sources.merge(item.bidNtceNo(), item, (current, candidate) ->
+                    G2bNoticeMapper.parseOrder(candidate.bidNtceOrd()) > G2bNoticeMapper.parseOrder(current.bidNtceOrd())
+                            ? candidate : current);
+        }
+        return sources;
     }
 
     /** 조회에 성공했는데 공고 목록의 최신 차수에 행이 없으면 제한이 없는 공고다 */

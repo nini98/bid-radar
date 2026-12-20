@@ -5,6 +5,7 @@ import com.bidradar.analysis.domain.DocumentAnalysisStatus;
 import com.bidradar.analysis.dto.response.AnalysisDetailResponse;
 import com.bidradar.analysis.dto.response.AnalysisDocumentResponse;
 import com.bidradar.analysis.dto.response.AnalysisItemResponse;
+import com.bidradar.analysis.dto.response.AnalysisSourceFileResponse;
 import com.bidradar.analysis.dto.response.AnalysisJobResponse;
 import com.bidradar.analysis.dto.response.AnalysisRequestResponse;
 import com.bidradar.analysis.dto.response.BidAnalysisResponse;
@@ -97,7 +98,8 @@ class AnalysisControllerTest {
                         List.of(new AnalysisDocumentResponse(10L, "제안요청서.pdf", DocumentAnalysisStatus.SUCCESS, null, true),
                                 new AnalysisDocumentResponse(11L, "공고문.pdf", null, null, null))),
                 new BidAnalysisResponse(101L, requestedAt.plusSeconds(20), "요약",
-                        List.of(new AnalysisItemResponse("중소기업", List.of(10L))), List.of(), List.of(), List.of())));
+                        List.of(new AnalysisItemResponse("중소기업", List.of(10L))), List.of(), List.of(), List.of(),
+                        List.of(new AnalysisSourceFileResponse(10L, "제안요청서.pdf")))));
 
         // when // then
         mockMvc.perform(get("/api/bids/7/analysis").with(authentication(user())))
@@ -107,6 +109,8 @@ class AnalysisControllerTest {
                 .andExpect(jsonPath("$.data.latestJob.requestedAt").value("2026-12-19T03:00:00Z"))
                 .andExpect(jsonPath("$.data.latestJob.documents[0].isTruncated").value(true))
                 .andExpect(jsonPath("$.data.latestJob.documents[1].status").value(nullValue()))
+                .andExpect(jsonPath("$.data.result.sourceFiles[0].attachmentId").value(10))
+                .andExpect(jsonPath("$.data.result.sourceFiles[0].fileName").value("제안요청서.pdf"))
                 .andExpect(jsonPath("$.data.result.jobId").value(101))
                 .andExpect(jsonPath("$.data.result.qualificationRequirements[0].text").value("중소기업"))
                 .andExpect(jsonPath("$.data.result.qualificationRequirements[0].sourceAttachmentIds[0]").value(10));

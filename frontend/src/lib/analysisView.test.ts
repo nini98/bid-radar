@@ -10,11 +10,11 @@ import type { ApiError } from './axios';
 import type {
   AnalysisDetail,
   AnalysisDocument,
+  AnalysisSourceFile,
   AnalysisJob,
   AnalysisJobStatus,
   BidAnalysisResult,
 } from '../types/analysis';
-import type { BidAttachment } from '../types/bid';
 
 function doc(overrides: Partial<AnalysisDocument> = {}): AnalysisDocument {
   return { attachmentId: 1, fileName: '공고서.pdf', status: 'SUCCESS', errorMessage: null, isTruncated: false, ...overrides };
@@ -40,6 +40,7 @@ function result(jobId: number): BidAnalysisResult {
     requiredDocuments: [],
     risks: [],
     checklist: [],
+    sourceFiles: [],
   };
 }
 
@@ -149,17 +150,17 @@ describe('shouldPollAnalysis', () => {
 });
 
 describe('resolveSourceFileNames', () => {
-  const attachments: BidAttachment[] = [
-    { id: 10, fileName: '공고서.pdf', fileType: 'pdf', fileSize: null, downloadUrl: null, isDownloaded: true, isAnalyzed: false },
-    { id: 11, fileName: '제안요청서.hwp', fileType: 'hwp', fileSize: null, downloadUrl: null, isDownloaded: true, isAnalyzed: false },
+  const sourceFiles: AnalysisSourceFile[] = [
+    { attachmentId: 10, fileName: '공고서.pdf' },
+    { attachmentId: 11, fileName: '제안요청서.hwp' },
   ];
 
   it('출처 번호를 순서대로 파일 이름으로 바꾼다', () => {
-    expect(resolveSourceFileNames([11, 10], attachments)).toEqual(['제안요청서.hwp', '공고서.pdf']);
+    expect(resolveSourceFileNames([11, 10], sourceFiles)).toEqual(['제안요청서.hwp', '공고서.pdf']);
   });
 
   it('첨부파일 목록에 없는 번호는 뺀다', () => {
-    expect(resolveSourceFileNames([99, 10], attachments)).toEqual(['공고서.pdf']);
+    expect(resolveSourceFileNames([99, 10], sourceFiles)).toEqual(['공고서.pdf']);
   });
 });
 

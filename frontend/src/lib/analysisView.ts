@@ -1,6 +1,11 @@
 import type { ApiError } from './axios';
-import type { AnalysisDetail, AnalysisJob, AnalysisRequestResult, BidAnalysisResult } from '../types/analysis';
-import type { BidAttachment } from '../types/bid';
+import type {
+  AnalysisDetail,
+  AnalysisJob,
+  AnalysisRequestResult,
+  AnalysisSourceFile,
+  BidAnalysisResult,
+} from '../types/analysis';
 
 /**
  * 분석 영역이 무엇을 보여줄지.
@@ -79,9 +84,12 @@ export function shouldPollAnalysis(detail: AnalysisDetail | undefined): boolean 
   return !!detail?.latestJob && ACTIVE_STATUSES.has(detail.latestJob.status);
 }
 
-/** 항목의 출처 첨부파일 번호를 파일 이름으로 바꾼다. 첨부파일 목록에 없는 번호는 뺀다 */
-export function resolveSourceFileNames(sourceAttachmentIds: number[], attachments: BidAttachment[]): string[] {
-  const nameById = new Map(attachments.map((file) => [file.id, file.fileName]));
+/**
+ * 항목의 출처 첨부파일 번호를 파일 이름으로 바꾼다. 파일 목록에 없는 번호는 뺀다.
+ * 결과를 만든 작업이 읽은 파일에서 찾으므로, 변경공고로 첨부가 바뀐 뒤에도 이전 결과의 출처가 보인다.
+ */
+export function resolveSourceFileNames(sourceAttachmentIds: number[], sourceFiles: AnalysisSourceFile[]): string[] {
+  const nameById = new Map(sourceFiles.map((file) => [file.attachmentId, file.fileName]));
   return sourceAttachmentIds.flatMap((id) => {
     const name = nameById.get(id);
     return name ? [name] : [];

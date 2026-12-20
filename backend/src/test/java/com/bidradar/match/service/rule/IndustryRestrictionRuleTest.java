@@ -248,7 +248,7 @@ class IndustryRestrictionRuleTest {
     private BidNotice bidNotice(String industryFlag, LicenseRestrictions licenses) {
         BidNotice bid = BidNotice.create(new BidNoticeCreateCommand(
                 "EXT-1", "G2B", "테스트 공고", null, null, null, null, null, industryFlag, null,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, 0, false));
         bid.updateLicenseRestrictions(licenses);
         return bid;
     }

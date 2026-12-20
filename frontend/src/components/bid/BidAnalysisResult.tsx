@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import type { AnalysisItem, BidAnalysisResult as Result } from '../../types/analysis';
-import type { BidAttachment } from '../../types/bid';
+import type { AnalysisItem, AnalysisSourceFile, BidAnalysisResult as Result } from '../../types/analysis';
 import { resolveSourceFileNames } from '../../lib/analysisView';
 
 interface Props {
   result: Result;
-  attachments: BidAttachment[];
 }
 
 // 실제 결과는 항목이 한 분류에 30개를 넘기도 해서, 처음엔 일부만 보여주고 나머지는 펼쳐서 본다
@@ -18,7 +16,7 @@ const ITEM_GROUPS: { key: keyof Pick<Result, 'qualificationRequirements' | 'requ
   { key: 'checklist', label: '체크리스트' },
 ];
 
-export default function BidAnalysisResult({ result, attachments }: Props) {
+export default function BidAnalysisResult({ result }: Props) {
   return (
     <div className="space-y-4">
       <div>
@@ -27,7 +25,7 @@ export default function BidAnalysisResult({ result, attachments }: Props) {
       </div>
 
       {ITEM_GROUPS.map(({ key, label }) => (
-        <ItemGroup key={key} label={label} items={result[key]} attachments={attachments} />
+        <ItemGroup key={key} label={label} items={result[key]} sourceFiles={result.sourceFiles} />
       ))}
     </div>
   );
@@ -36,10 +34,10 @@ export default function BidAnalysisResult({ result, attachments }: Props) {
 interface ItemGroupProps {
   label: string;
   items: AnalysisItem[];
-  attachments: BidAttachment[];
+  sourceFiles: AnalysisSourceFile[];
 }
 
-function ItemGroup({ label, items, attachments }: ItemGroupProps) {
+function ItemGroup({ label, items, sourceFiles }: ItemGroupProps) {
   const [expanded, setExpanded] = useState(false);
   const hiddenCount = items.length - COLLAPSED_ITEM_COUNT;
   const visibleItems = expanded ? items : items.slice(0, COLLAPSED_ITEM_COUNT);
@@ -56,7 +54,7 @@ function ItemGroup({ label, items, attachments }: ItemGroupProps) {
         <>
           <ul className="space-y-1.5 list-disc pl-5">
             {visibleItems.map((item, index) => {
-              const sources = resolveSourceFileNames(item.sourceAttachmentIds, attachments);
+              const sources = resolveSourceFileNames(item.sourceAttachmentIds, sourceFiles);
               return (
                 <li key={index} className="text-sm text-gray-800">
                   {item.text}

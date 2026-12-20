@@ -71,7 +71,7 @@ public class BidNoticeService {
         var notice = bidNoticeRepository.findById(bidId)
                 .orElseThrow(() -> new ApiException(ResultCode.NOT_FOUND));
 
-        List<BidAttachmentResponse> attachments = bidAttachmentRepository.findByBidNoticeId(bidId)
+        List<BidAttachmentResponse> attachments = bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)
                 .stream()
                 .map(bidNoticeMapper::toAttachmentResponse)
                 .toList();

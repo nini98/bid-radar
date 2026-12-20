@@ -92,7 +92,7 @@ class TechTagMatchRuleTest {
     private BidNotice bidNotice(String title, String qualificationSummary) {
         return BidNotice.create(new BidNoticeCreateCommand(
                 "EXT-1", "G2B", title, null, null, null, null, null, null, null,
-                null, null, null, null, null, qualificationSummary));
+                null, null, null, null, null, qualificationSummary, 0, false));
     }
 
     private CompanyProfileContext profile(Set<String> techTagNames) {

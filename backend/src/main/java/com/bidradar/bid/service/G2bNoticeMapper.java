@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class G2bNoticeMapper {
 
+    private static final String CANCELED_NOTICE_KIND = "취소공고";
     private static final Pattern BRACKETED = Pattern.compile("\\[([^\\[\\]]*)]");
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter DT_SHORT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -56,7 +57,9 @@ public class G2bNoticeMapper {
                 parseDateTime(item.bidClseDt()),
                 parseDateTime(item.opengDt()),
                 toJson(item),
-                resolveQualificationSummary(item)
+                resolveQualificationSummary(item),
+                parseOrder(item.bidNtceOrd()),
+                CANCELED_NOTICE_KIND.equals(item.ntceKindNm() == null ? null : item.ntceKindNm().trim())
         );
     }
 
@@ -187,6 +190,11 @@ public class G2bNoticeMapper {
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    /** 저장할 첨부가 있는 행인지 (주소와 파일명이 모두 있는 첨부가 하나라도 있음) */
+    public boolean hasAttachments(G2bNoticeItem item) {
+        return !toAttachments(item, null).isEmpty();
     }
 
     public List<BidAttachment> toAttachments(G2bNoticeItem item, BidNotice notice) {

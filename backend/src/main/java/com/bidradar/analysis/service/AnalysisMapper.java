@@ -8,6 +8,7 @@ import com.bidradar.analysis.dto.response.AnalysisDocumentResponse;
 import com.bidradar.analysis.dto.response.AnalysisItemResponse;
 import com.bidradar.analysis.dto.response.AnalysisJobResponse;
 import com.bidradar.analysis.dto.response.AnalysisRequestResponse;
+import com.bidradar.analysis.dto.response.AnalysisSourceFileResponse;
 import com.bidradar.analysis.dto.response.BidAnalysisResponse;
 import com.bidradar.bid.domain.BidAttachment;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** 작업, 대상 파일, 첨부파일, 문서별 결과를 함께 조합하고 JSONB 항목을 읽어야 해서 수동 매퍼로 둔다. */
 @Component
@@ -57,7 +59,18 @@ public class AnalysisMapper {
                 job.getCreatedAt(), job.getFinishedAt(), documentResponses);
     }
 
-    public BidAnalysisResponse toResultResponse(BidAnalysis analysis) {
+    /**
+     * @param sources     결과를 만든 작업의 대상 파일 (우선순위 순)
+     * @param attachments 공고의 첨부파일 (ID 기준). 이전 차수 첨부도 담는다
+     */
+    public BidAnalysisResponse toResultResponse(BidAnalysis analysis,
+                                                List<AnalysisJobAttachment> sources,
+                                                Map<Long, BidAttachment> attachments) {
+        List<AnalysisSourceFileResponse> sourceFiles = sources.stream()
+                .map(source -> attachments.get(source.getId().getBidAttachmentId()))
+                .filter(Objects::nonNull)
+                .map(attachment -> new AnalysisSourceFileResponse(attachment.getId(), attachment.getFileName()))
+                .toList();
         return new BidAnalysisResponse(
                 analysis.getAnalysisJob().getId(),
                 analysis.getAnalyzedAt(),
@@ -65,7 +78,8 @@ public class AnalysisMapper {
                 readItems(analysis.getQualificationRequirements()),
                 readItems(analysis.getRequiredDocuments()),
                 readItems(analysis.getRisks()),
-                readItems(analysis.getChecklist()));
+                readItems(analysis.getChecklist()),
+                sourceFiles);
     }
 
     /** AI Worker가 저장한 {@code [{"text", "sourceAttachmentIds"}]}를 그대로 읽는다. */

@@ -118,7 +118,7 @@ class LicenseCodeIntegrationTest extends IntegrationTestBase {
         // given: 마이그레이션 이후에 저장된 공고라 후보에 없다
         BidNotice notice = BidNotice.create(new BidNoticeCreateCommand(
                 "EXT-V23", "G2B", "테스트 공고", null, null, null, null, null, "Y", null,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, 0, false));
         notice.updateLicenseRestrictions(new LicenseRestrictions(List.of(
                 new Group(1, List.of(new License("T401", "채우기면허", List.of(new Industry("T402", "채우기허용업종")), List.of()))))));
         entityManager.persistAndFlush(notice);

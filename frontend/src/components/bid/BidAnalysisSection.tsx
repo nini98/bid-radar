@@ -1,5 +1,4 @@
 import type { AnalysisDetail } from '../../types/analysis';
-import type { BidAttachment } from '../../types/bid';
 import { getAnalysisView, type AnalysisButton, type AnalysisView } from '../../lib/analysisView';
 import { formatInstant } from '../../lib/format';
 import BidAnalysisResult from './BidAnalysisResult';
@@ -10,7 +9,6 @@ interface Props {
   /** 분석 정보를 불러오지 못했을 때의 메시지. 없으면 null */
   loadError: string | null;
   onReload: () => void;
-  attachments: BidAttachment[];
   isRequesting: boolean;
   /** 분석 요청이 실패했을 때의 메시지 (409 제외). 없으면 null */
   requestError: string | null;
@@ -30,7 +28,6 @@ export default function BidAnalysisSection({
   isLoading,
   loadError,
   onReload,
-  attachments,
   isRequesting,
   requestError,
   onRequest,
@@ -79,7 +76,7 @@ export default function BidAnalysisSection({
             ) : (
               <p className="text-xs text-gray-400 mb-3">{formatInstant(view.result.analyzedAt)} 분석</p>
             )}
-            <BidAnalysisResult result={view.result} attachments={attachments} />
+            <BidAnalysisResult result={view.result} />
           </div>
         )}
       </div>

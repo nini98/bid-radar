@@ -50,7 +50,7 @@ class BidCollectorServiceTest {
         when(g2bApiClient.fetchConstructionNotices(DATE)).thenReturn(List.of(restricted));
         when(g2bApiClient.fetchServiceNotices(DATE)).thenReturn(List.of(unrestricted));
         when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of());
-        when(processor.process(any(), any())).thenReturn(ProcessResult.SAVED);
+        when(processor.process(any(), any(), any())).thenReturn(ProcessResult.SAVED);
     }
 
     @Test
@@ -64,8 +64,8 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
-        verify(processor).process(restricted, new NoticeRestrictions("부산광역시", LicenseRestrictions.none()));
-        verify(processor).process(unrestricted, new NoticeRestrictions("", LicenseRestrictions.none()));
+        verify(processor).process(eq(restricted), eq(new NoticeRestrictions("부산광역시", LicenseRestrictions.none())), any());
+        verify(processor).process(eq(unrestricted), eq(new NoticeRestrictions("", LicenseRestrictions.none())), any());
     }
 
     @Test
@@ -79,8 +79,8 @@ class BidCollectorServiceTest {
 
         // then
         verify(g2bApiClient, times(3)).fetchRegionRestrictions(DATE);
-        verify(processor).process(restricted, new NoticeRestrictions(null, LicenseRestrictions.none()));
-        verify(processor).process(unrestricted, new NoticeRestrictions(null, LicenseRestrictions.none()));
+        verify(processor).process(eq(restricted), eq(new NoticeRestrictions(null, LicenseRestrictions.none())), any());
+        verify(processor).process(eq(unrestricted), eq(new NoticeRestrictions(null, LicenseRestrictions.none())), any());
         assertThat(complete).isFalse();
     }
 
@@ -97,8 +97,8 @@ class BidCollectorServiceTest {
 
         // then
         verify(g2bApiClient, times(2)).fetchRegionRestrictions(DATE);
-        verify(processor).process(restricted, new NoticeRestrictions("부산광역시", LicenseRestrictions.none()));
-        verify(processor).process(unrestricted, new NoticeRestrictions("", LicenseRestrictions.none()));
+        verify(processor).process(eq(restricted), eq(new NoticeRestrictions("부산광역시", LicenseRestrictions.none())), any());
+        verify(processor).process(eq(unrestricted), eq(new NoticeRestrictions("", LicenseRestrictions.none())), any());
         assertThat(complete).isTrue();
     }
 
@@ -116,7 +116,7 @@ class BidCollectorServiceTest {
 
         // then
         verify(g2bApiClient, times(2)).fetchLicenseLimits(DATE);
-        verify(processor).process(restricted, new NoticeRestrictions("", LicenseRestrictions.none()));
+        verify(processor).process(eq(restricted), eq(new NoticeRestrictions("", LicenseRestrictions.none())), any());
         assertThat(complete).isTrue();
     }
 
@@ -142,13 +142,13 @@ class BidCollectorServiceTest {
         // given
         when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
         when(g2bApiClient.fetchLicenseLimits(DATE)).thenReturn(List.of());
-        when(processor.process(eq(restricted), any())).thenThrow(new IllegalStateException("저장 실패"));
+        when(processor.process(eq(restricted), any(), any())).thenThrow(new IllegalStateException("저장 실패"));
 
         // when
         boolean complete = service.collect(DATE);
 
         // then
-        verify(processor).process(eq(unrestricted), any());
+        verify(processor).process(eq(unrestricted), any(), any());
         assertThat(complete).isFalse();
     }
 
@@ -160,7 +160,7 @@ class BidCollectorServiceTest {
 
         // when & then
         assertThatThrownBy(() -> service.collect(DATE)).isInstanceOf(G2bApiException.class);
-        verify(processor, never()).process(any(), any());
+        verify(processor, never()).process(any(), any(), any());
     }
 
     @Test
@@ -191,13 +191,13 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
-        verify(processor).process(reissued, new NoticeRestrictions("", LicenseRestrictions.none()));
+        verify(processor).process(eq(reissued), eq(new NoticeRestrictions("", LicenseRestrictions.none())), any());
     }
 
     @Test
-    @DisplayName("같은 공고가 차수별로 여러 행 오면, 처리 순서와 관계없이 모든 행에 최신 차수의 지역을 넘긴다")
-    void 여러_차수가_오면_모두_최신_차수의_지역() {
-        // given: 최신 차수 행이 먼저 와도 이전 차수 행이 나중에 덮어쓰지 않아야 한다
+    @DisplayName("같은 공고가 차수별로 여러 행 오면, 처리 순서와 관계없이 최신 차수 행만 최신 차수의 지역과 함께 처리한다")
+    void 여러_차수가_오면_최신_차수_행만_처리() {
+        // given: 최신 차수 행이 먼저 와도 이전 차수 행은 처리하지 않는다
         G2bNoticeItem latest = item("R3", "001");
         G2bNoticeItem previous = item("R3", "000");
         when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of(latest, previous));
@@ -206,11 +206,49 @@ class BidCollectorServiceTest {
                 new G2bRegionRestrictionItem("R3", "001", "1", "경상남도")));
 
         // when
+        boolean complete = service.collect(DATE);
+
+        // then
+        verify(processor).process(eq(latest), eq(new NoticeRestrictions("경상남도", LicenseRestrictions.none())), any());
+        verify(processor, never()).process(eq(previous), any(), any());
+        assertThat(complete).isTrue();
+    }
+
+    @Test
+    @DisplayName("같은 날 최신 차수가 첨부 없이 오면 첨부가 있는 앞선 차수 행을 첨부 출처로 넘긴다")
+    void 최신_차수에_첨부가_없으면_앞선_차수_첨부를_넘긴다() {
+        // given
+        G2bNoticeItem latest = item("R3", "001");
+        G2bNoticeItem previous = item("R3", "000");
+        when(previous.ntceSpecDocUrl1()).thenReturn("https://www.g2b.go.kr/000/공고문.pdf");
+        when(previous.ntceSpecFileNm1()).thenReturn("공고문.pdf");
+        when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of(previous, latest));
+
+        // when
         service.collect(DATE);
 
         // then
-        verify(processor).process(latest, new NoticeRestrictions("경상남도", LicenseRestrictions.none()));
-        verify(processor).process(previous, new NoticeRestrictions("경상남도", LicenseRestrictions.none()));
+        verify(processor).process(eq(latest), any(), eq(previous));
+        verify(processor, never()).process(eq(previous), any(), any());
+    }
+
+    @Test
+    @DisplayName("최신 차수에 첨부가 있으면 그 행을 첨부 출처로 넘긴다")
+    void 최신_차수에_첨부가_있으면_그_행() {
+        // given
+        G2bNoticeItem latest = item("R3", "001");
+        G2bNoticeItem previous = item("R3", "000");
+        when(latest.ntceSpecDocUrl1()).thenReturn("https://www.g2b.go.kr/001/정정공고문.pdf");
+        when(latest.ntceSpecFileNm1()).thenReturn("정정공고문.pdf");
+        when(previous.ntceSpecDocUrl1()).thenReturn("https://www.g2b.go.kr/000/공고문.pdf");
+        when(previous.ntceSpecFileNm1()).thenReturn("공고문.pdf");
+        when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of(previous, latest));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(processor).process(eq(latest), any(), eq(latest));
     }
 
     @Test
@@ -227,8 +265,8 @@ class BidCollectorServiceTest {
         // then
         LicenseRestrictions expected = new LicenseRestrictions(List.of(new LicenseRestrictions.Group(1, List.of(
                 new LicenseRestrictions.License("1468", "소프트웨어사업자(컴퓨터관련서비스사업)", List.of(), List.of())))));
-        verify(processor).process(restricted, new NoticeRestrictions("", expected));
-        verify(processor).process(unrestricted, new NoticeRestrictions("", LicenseRestrictions.none()));
+        verify(processor).process(eq(restricted), eq(new NoticeRestrictions("", expected)), any());
+        verify(processor).process(eq(unrestricted), eq(new NoticeRestrictions("", LicenseRestrictions.none())), any());
     }
 
     @Test
@@ -244,8 +282,8 @@ class BidCollectorServiceTest {
 
         // then
         verify(g2bApiClient, times(3)).fetchLicenseLimits(DATE);
-        verify(processor).process(restricted, new NoticeRestrictions("부산광역시", null));
-        verify(processor).process(unrestricted, new NoticeRestrictions("", null));
+        verify(processor).process(eq(restricted), eq(new NoticeRestrictions("부산광역시", null)), any());
+        verify(processor).process(eq(unrestricted), eq(new NoticeRestrictions("", null)), any());
     }
 
     @Test
@@ -262,7 +300,7 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
-        verify(processor).process(reissued, new NoticeRestrictions("", LicenseRestrictions.none()));
+        verify(processor).process(eq(reissued), eq(new NoticeRestrictions("", LicenseRestrictions.none())), any());
     }
 
     @Test
@@ -310,8 +348,8 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
-        verify(processor).process(eq(restricted), any());
-        verify(processor).process(eq(unrestricted), any());
+        verify(processor).process(eq(restricted), any(), any());
+        verify(processor).process(eq(unrestricted), any(), any());
     }
 
     /** 재시도 사이에 기다리지 않는다 */
