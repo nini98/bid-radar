@@ -92,6 +92,6 @@ class BudgetRangeRuleTest {
     }
 
     private CompanyProfileContext profile(Long budgetMin, Long budgetMax) {
-        return new CompanyProfileContext(Set.of(), Set.of(), List.of(), budgetMin, budgetMax, null, List.of(), List.of());
+        return new CompanyProfileContext(Set.of(), Set.of(), List.of(), budgetMin, budgetMax, null, List.of(), List.of(), Set.of());
     }
 }

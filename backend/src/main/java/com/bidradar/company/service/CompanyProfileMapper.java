@@ -1,6 +1,7 @@
 package com.bidradar.company.service;
 
 import com.bidradar.code.dto.response.CodeResponse;
+import com.bidradar.code.dto.response.LicenseCodeResponse;
 import com.bidradar.company.domain.Company;
 import com.bidradar.company.domain.CompanyBidPreference;
 import com.bidradar.company.domain.CompanyProjectExperience;
@@ -32,6 +33,7 @@ public interface CompanyProfileMapper {
     @Mapping(source = "techTags", target = "techTags")
     @Mapping(source = "businessAreas", target = "businessAreas")
     @Mapping(source = "certificates", target = "certificates")
+    @Mapping(source = "licenses", target = "licenses")
     @Mapping(source = "projectExperiences", target = "projectExperiences")
     @Mapping(source = "bidPreference", target = "bidPreference")
     @Mapping(source = "company.managerName", target = "managerName")
@@ -42,6 +44,7 @@ public interface CompanyProfileMapper {
                                        List<CodeResponse> techTags,
                                        List<CodeResponse> businessAreas,
                                        List<String> certificates,
+                                       List<LicenseCodeResponse> licenses,
                                        List<ProjectExperienceResponse> projectExperiences,
                                        BidPreferenceResponse bidPreference);
 }

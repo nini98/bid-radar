@@ -1,4 +1,4 @@
-import type { CodeItem } from './code';
+import type { CodeItem, LicenseCode } from './code';
 
 export interface ProjectExperience {
   projectType: string;
@@ -28,6 +28,7 @@ export interface CompanyProfile {
   techTags: CodeItem[];
   businessAreas: CodeItem[];
   certificates: string[];
+  licenses: LicenseCode[];
   projectExperiences: ProjectExperience[];
   bidPreference: BidPreference | null;
   managerName: string | null;
@@ -49,6 +50,7 @@ export interface CompanyProfileRequest {
   techTagIds: number[];
   businessAreaIds: number[];
   certificates: string[];
+  licenseCodes: string[];
   projectExperiences: ProjectExperience[];
   bidPreference: BidPreference;
   managerName: string | null;

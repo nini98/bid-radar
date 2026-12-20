@@ -11,5 +11,7 @@ public record CompanyProfileContext(
         Long budgetMax,
         Integer deadlineMinDays,
         List<String> preferredBidTypes,
-        List<String> preferredContractTypes
+        List<String> preferredContractTypes,
+        /** 회사 보유 면허 코드. 비었으면 보유 면허 미설정 */
+        Set<String> licenseCodes
 ) {}

@@ -60,6 +60,35 @@ class TechTagMatchRuleTest {
         assertThat(result.matched()).isEmpty();
     }
 
+    @Test
+    @DisplayName("영문 태그는 다른 단어의 일부에 일치하지 않는다")
+    void 영문태그는_다른_단어의_일부에_불일치() {
+        // given
+        BidNotice bid = bidNotice("2026년도 KAIST Art & Music Festival 운영 대행 용역", null);
+        CompanyProfileContext profile = profile(Set.of("AI"));
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isZero();
+    }
+
+    @Test
+    @DisplayName("태그와 공고의 대소문자가 달라도 일치한다")
+    void 대소문자가_달라도_일치() {
+        // given
+        BidNotice bid = bidNotice("JAVA 기반 시스템 고도화", null);
+        CompanyProfileContext profile = profile(Set.of("Java"));
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isEqualTo(20);
+        assertThat(result.matched()).containsExactly("Java");
+    }
+
     private BidNotice bidNotice(String title, String qualificationSummary) {
         return BidNotice.create(new BidNoticeCreateCommand(
                 "EXT-1", "G2B", title, null, null, null, null, null, null, null,
@@ -67,6 +96,6 @@ class TechTagMatchRuleTest {
     }
 
     private CompanyProfileContext profile(Set<String> techTagNames) {
-        return new CompanyProfileContext(techTagNames, Set.of(), List.of(), null, null, null, List.of(), List.of());
+        return new CompanyProfileContext(techTagNames, Set.of(), List.of(), null, null, null, List.of(), List.of(), Set.of());
     }
 }

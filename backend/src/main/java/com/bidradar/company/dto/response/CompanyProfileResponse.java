@@ -1,6 +1,7 @@
 package com.bidradar.company.dto.response;
 
 import com.bidradar.code.dto.response.CodeResponse;
+import com.bidradar.code.dto.response.LicenseCodeResponse;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,6 +20,7 @@ public record CompanyProfileResponse(
         List<CodeResponse> techTags,
         List<CodeResponse> businessAreas,
         List<String> certificates,
+        List<LicenseCodeResponse> licenses,
         List<ProjectExperienceResponse> projectExperiences,
         BidPreferenceResponse bidPreference,
         String managerName,

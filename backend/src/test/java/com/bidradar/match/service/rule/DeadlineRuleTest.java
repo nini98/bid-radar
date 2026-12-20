@@ -98,6 +98,6 @@ class DeadlineRuleTest {
     }
 
     private CompanyProfileContext profile(Integer deadlineMinDays) {
-        return new CompanyProfileContext(Set.of(), Set.of(), List.of(), null, null, deadlineMinDays, List.of(), List.of());
+        return new CompanyProfileContext(Set.of(), Set.of(), List.of(), null, null, deadlineMinDays, List.of(), List.of(), Set.of());
     }
 }

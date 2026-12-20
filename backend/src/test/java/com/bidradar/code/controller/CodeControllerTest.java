@@ -1,6 +1,7 @@
 package com.bidradar.code.controller;
 
 import com.bidradar.code.dto.response.CodeResponse;
+import com.bidradar.code.dto.response.LicenseCodeResponse;
 import com.bidradar.code.service.CodeService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,5 +53,19 @@ class CodeControllerTest {
                 .andExpect(jsonPath("$.header.resultCode").value("200"))
                 .andExpect(jsonPath("$.data[0].name").value("SI"))
                 .andExpect(jsonPath("$.data[1].name").value("클라우드"));
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("GET /api/codes/licenses 요청 시 검색어로 찾은 면허를 코드와 이름으로 반환한다")
+    void searchLicenses_검색어로_찾은_면허를_반환한다() throws Exception {
+        given(codeService.searchLicenses("소프트"))
+                .willReturn(List.of(new LicenseCodeResponse("1468", "소프트웨어사업자(컴퓨터관련서비스사업)")));
+
+        mockMvc.perform(get("/api/codes/licenses").param("keyword", "소프트"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.header.resultCode").value("200"))
+                .andExpect(jsonPath("$.data[0].code").value("1468"))
+                .andExpect(jsonPath("$.data[0].name").value("소프트웨어사업자(컴퓨터관련서비스사업)"));
     }
 }

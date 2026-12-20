@@ -51,7 +51,7 @@ class CompanyProfileControllerTest {
     private CompanyProfileRequest validRequest() {
         return new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(), null,
+                List.of(), List.of(), List.of(), List.of(), List.of(), null,
                 null, null, null
         );
     }
@@ -62,7 +62,7 @@ class CompanyProfileControllerTest {
         // given
         CompanyProfileResponse response = new CompanyProfileResponse(
                 1L, "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(), null,
+                List.of(), List.of(), List.of(), List.of(), List.of(), null,
                 null, null, null, null
         );
         given(companyProfileService.getProfile(1L)).willReturn(response);
@@ -96,7 +96,7 @@ class CompanyProfileControllerTest {
         // given
         CompanyProfileResponse response = new CompanyProfileResponse(
                 1L, "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(), null,
+                List.of(), List.of(), List.of(), List.of(), List.of(), null,
                 null, null, null, null
         );
         given(companyProfileService.saveProfile(eq(1L), any())).willReturn(response);
@@ -131,7 +131,7 @@ class CompanyProfileControllerTest {
         // given
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(),
                 List.of(new CompanyProfileRequest.ProjectExperienceRequest(" ", "설명")),
                 null, null, null, null
         );
@@ -152,7 +152,7 @@ class CompanyProfileControllerTest {
         // given
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(),
                 new CompanyProfileRequest.BidPreferenceRequest(List.of(), null, null, -1, List.of(), List.of()),
                 null, null, null
         );
@@ -173,7 +173,7 @@ class CompanyProfileControllerTest {
         // given
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(),
                 new CompanyProfileRequest.BidPreferenceRequest(List.of(), null, null, null, List.of("존재하지않는값"), List.of()),
                 null, null, null
         );
@@ -194,14 +194,14 @@ class CompanyProfileControllerTest {
         // given
         CompanyProfileResponse response = new CompanyProfileResponse(
                 1L, "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(), null,
+                List.of(), List.of(), List.of(), List.of(), List.of(), null,
                 null, null, null, null
         );
         given(companyProfileService.saveProfile(eq(1L), any())).willReturn(response);
 
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(),
                 new CompanyProfileRequest.BidPreferenceRequest(List.of(), null, null, null, List.of("전자시담(다자간)"), List.of()),
                 null, null, null
         );
@@ -222,7 +222,7 @@ class CompanyProfileControllerTest {
         // given
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(),
                 new CompanyProfileRequest.BidPreferenceRequest(List.of(), null, null, null, List.of("전자시담(2인 이상)"), List.of()),
                 null, null, null
         );

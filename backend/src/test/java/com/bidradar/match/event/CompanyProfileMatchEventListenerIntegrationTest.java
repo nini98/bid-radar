@@ -96,7 +96,7 @@ class CompanyProfileMatchEventListenerIntegrationTest extends IntegrationTestBas
     private CompanyProfileRequest emptyRequest(String companyName) {
         return new CompanyProfileRequest(
                 companyName, null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(), null,
+                List.of(), List.of(), List.of(), List.of(), List.of(), null,
                 null, null, null
         );
     }

@@ -79,6 +79,6 @@ class BidTypeRuleTest {
 
     private CompanyProfileContext profile(List<String> preferredBidTypes, List<String> preferredContractTypes) {
         return new CompanyProfileContext(Set.of(), Set.of(), List.of(), null, null, null,
-                preferredBidTypes, preferredContractTypes);
+                preferredBidTypes, preferredContractTypes, Set.of());
     }
 }

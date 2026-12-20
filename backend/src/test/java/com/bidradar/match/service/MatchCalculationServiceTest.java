@@ -6,6 +6,7 @@ import com.bidradar.bid.service.command.BidNoticeCreateCommand;
 import com.bidradar.company.domain.Company;
 import com.bidradar.company.repository.CompanyBidPreferenceRepository;
 import com.bidradar.company.repository.CompanyBusinessAreaRepository;
+import com.bidradar.company.repository.CompanyLicenseRepository;
 import com.bidradar.company.repository.CompanyTechTagRepository;
 import com.bidradar.match.domain.BidMatchResult;
 import com.bidradar.match.domain.BidMatchResultStatus;
@@ -39,6 +40,8 @@ class MatchCalculationServiceTest {
     @Mock
     CompanyBidPreferenceRepository companyBidPreferenceRepository;
     @Mock
+    CompanyLicenseRepository companyLicenseRepository;
+    @Mock
     BidMatchResultRepository bidMatchResultRepository;
     @Mock
     MatchingEngine matchingEngine;
@@ -60,7 +63,7 @@ class MatchCalculationServiceTest {
     void setUp() {
         service = new MatchCalculationService(
                 companyTechTagRepository, companyBusinessAreaRepository, companyBidPreferenceRepository,
-                bidMatchResultRepository, matchingEngine
+                companyLicenseRepository, bidMatchResultRepository, matchingEngine
         );
         // markFailed()만 검증하는 테스트는 아래 스텁을 안 쓰므로(buildProfile/matchingEngine을
         // 안 거침) lenient로 선언해 strict stubbing이 "사용 안 된 스텁"으로 오인하지 않게 한다.

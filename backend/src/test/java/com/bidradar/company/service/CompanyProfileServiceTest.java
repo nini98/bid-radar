@@ -5,6 +5,7 @@ import com.bidradar.auth.repository.UserRepository;
 import com.bidradar.code.domain.BusinessArea;
 import com.bidradar.code.domain.TechTag;
 import com.bidradar.code.repository.BusinessAreaRepository;
+import com.bidradar.code.repository.LicenseCodeRepository;
 import com.bidradar.code.repository.TechTagRepository;
 import com.bidradar.code.service.CodeMapper;
 import com.bidradar.code.service.CodeMapperImpl;
@@ -21,6 +22,7 @@ import com.bidradar.company.dto.response.CompanyProfileResponse;
 import com.bidradar.company.repository.CompanyBidPreferenceRepository;
 import com.bidradar.company.repository.CompanyBusinessAreaRepository;
 import com.bidradar.company.repository.CompanyCertificateRepository;
+import com.bidradar.company.repository.CompanyLicenseRepository;
 import com.bidradar.company.repository.CompanyProjectExperienceRepository;
 import com.bidradar.company.repository.CompanyRepository;
 import com.bidradar.company.repository.CompanyTechTagRepository;
@@ -58,6 +60,8 @@ class CompanyProfileServiceTest {
     @Mock
     CompanyCertificateRepository companyCertificateRepository;
     @Mock
+    CompanyLicenseRepository companyLicenseRepository;
+    @Mock
     CompanyProjectExperienceRepository companyProjectExperienceRepository;
     @Mock
     CompanyBidPreferenceRepository companyBidPreferenceRepository;
@@ -65,6 +69,8 @@ class CompanyProfileServiceTest {
     TechTagRepository techTagRepository;
     @Mock
     BusinessAreaRepository businessAreaRepository;
+    @Mock
+    LicenseCodeRepository licenseCodeRepository;
     @Mock
     UserRepository userRepository;
     @Mock
@@ -81,8 +87,9 @@ class CompanyProfileServiceTest {
     void setUp() {
         companyProfileService = new CompanyProfileService(
                 companyRepository, companyTechTagRepository, companyBusinessAreaRepository,
-                companyCertificateRepository, companyProjectExperienceRepository, companyBidPreferenceRepository,
-                techTagRepository, businessAreaRepository, userRepository, codeMapper, companyProfileMapper,
+                companyCertificateRepository, companyLicenseRepository, companyProjectExperienceRepository,
+                companyBidPreferenceRepository, techTagRepository, businessAreaRepository, licenseCodeRepository,
+                userRepository, codeMapper, companyProfileMapper,
                 matchCalculationStatusRepository, eventPublisher
         );
     }
@@ -90,7 +97,7 @@ class CompanyProfileServiceTest {
     private CompanyProfileRequest emptyRequest(String companyName) {
         return new CompanyProfileRequest(
                 companyName, null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(), null,
+                List.of(), List.of(), List.of(), List.of(), List.of(), null,
                 null, null, null
         );
     }
@@ -139,7 +146,7 @@ class CompanyProfileServiceTest {
         // given
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(1L, 2L), List.of(), List.of(), List.of(), null,
+                List.of(1L, 2L), List.of(), List.of(), List.of(), List.of(), null,
                 null, null, null
         );
         given(techTagRepository.findAllById(List.of(1L, 2L))).willReturn(List.of(TechTag.create("Spring")));
@@ -156,7 +163,7 @@ class CompanyProfileServiceTest {
         // given
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(1L, 2L), List.of(), List.of(), null,
+                List.of(), List.of(1L, 2L), List.of(), List.of(), List.of(), null,
                 null, null, null
         );
         given(businessAreaRepository.findAllById(List.of(1L, 2L))).willReturn(List.of(BusinessArea.create("SI")));
@@ -173,7 +180,7 @@ class CompanyProfileServiceTest {
         // given
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", null, null, null, null, null, null, null, null,
-                List.of(), List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(),
                 new BidPreferenceRequest(List.of(), 100_000_000L, 1_000_000L, null, List.of(), List.of()),
                 null, null, null
         );
@@ -190,7 +197,7 @@ class CompanyProfileServiceTest {
         // given
         CompanyProfileRequest request = new CompanyProfileRequest(
                 "델타소프트", "123-45-67890", "SI", 2015, "중소기업", "서울", "서울시 강남구", "https://delta.co.kr", "강점",
-                List.of(), List.of(), List.of("정보처리기사"),
+                List.of(), List.of(), List.of("정보처리기사"), List.of(),
                 List.of(new ProjectExperienceRequest("SI", "설명")),
                 new BidPreferenceRequest(List.of("서울"), 1_000_000L, 100_000_000L, 7, List.of("일반경쟁"), List.of("단독수행")),
                 "홍길동", "hong@delta.co.kr", "010-1234-5678"

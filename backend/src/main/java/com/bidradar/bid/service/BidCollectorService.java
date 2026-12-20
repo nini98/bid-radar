@@ -4,6 +4,7 @@ import com.bidradar.bid.domain.LicenseRestrictions;
 import com.bidradar.bid.infra.G2bApiClient;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.service.BidNoticeProcessor.ProcessResult;
+import com.bidradar.code.service.CodeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -24,6 +26,7 @@ public class BidCollectorService {
     private final G2bApiClient g2bApiClient;
     private final BidNoticeProcessor processor;
     private final G2bNoticeMapper g2bNoticeMapper;
+    private final CodeService codeService;
 
     public void collect(LocalDate date) {
         List<G2bNoticeItem> items = new ArrayList<>();
@@ -37,6 +40,7 @@ public class BidCollectorService {
                 () -> g2bNoticeMapper.toRegionRestrictions(g2bApiClient.fetchRegionRestrictions(date)));
         Map<String, Map<Integer, LicenseRestrictions>> licenseRestrictions = fetchOrNull("면허제한", date,
                 () -> g2bNoticeMapper.toLicenseRestrictions(g2bApiClient.fetchLicenseLimits(date)));
+        registerLicenseCodes(licenseRestrictions);
         Map<String, Integer> latestOrders = latestOrders(items);
 
         Map<ProcessResult, Integer> counts = new EnumMap<>(ProcessResult.class);
@@ -55,10 +59,27 @@ public class BidCollectorService {
             }
         }
 
-        log.info("G2B 공고 수집 완료: date={}, 신규저장={}, 참가제한갱신={}, 변화없음={}, 실패={}, 지역제한수집={}, 면허제한수집={}",
+        log.info("G2B 공고 수집 완료: date={}, 신규저장={}, 기존공고갱신={}, 변화없음={}, 실패={}, 지역제한수집={}, 면허제한수집={}",
                 date, counts.getOrDefault(ProcessResult.SAVED, 0), counts.getOrDefault(ProcessResult.UPDATED, 0),
                 counts.getOrDefault(ProcessResult.SKIPPED, 0), failed,
                 regionRestrictions != null ? "성공" : "실패", licenseRestrictions != null ? "성공" : "실패");
+    }
+
+    /**
+     * 받은 면허와 허용 업종을 회사가 고를 수 있는 후보에 추가한다. 실패해도 공고 수집은 계속한다
+     * (후보는 다음 수집 때 다시 추가된다).
+     */
+    private void registerLicenseCodes(Map<String, Map<Integer, LicenseRestrictions>> licenseRestrictions) {
+        if (licenseRestrictions == null) return;
+        Map<String, String> namesByCode = new LinkedHashMap<>();
+        licenseRestrictions.values().forEach(byOrder -> byOrder.values()
+                .forEach(restrictions -> restrictions.namesByCode().forEach(namesByCode::putIfAbsent)));
+        try {
+            int added = codeService.registerLicenseCodes(namesByCode);
+            log.info("면허 후보 추가: 받은코드={}, 새코드={}", namesByCode.size(), added);
+        } catch (Exception e) {
+            log.warn("면허 후보 추가 실패, 공고 수집은 계속한다: reason={}", e.getMessage());
+        }
     }
 
     /** 받지 못하면 null. 그날 공고는 모두 그 항목이 "정보 없음(채점 제외)"이 된다 */

@@ -136,6 +136,18 @@ public class BidNotice extends BaseEntity {
         return true;
     }
 
+    /**
+     * 분류명이 비어 있을 때만 채운다 (분류명 수집 전에 저장된 공고). 이미 있는 값은 바꾸지 않는다.
+     * 재공고로 값이 바뀌는 경우의 갱신은 Issue #76에서 다룬다.
+     */
+    public boolean fillQualificationSummary(String qualificationSummary) {
+        if (this.qualificationSummary != null || qualificationSummary == null || qualificationSummary.isBlank()) {
+            return false;
+        }
+        this.qualificationSummary = qualificationSummary;
+        return true;
+    }
+
     public void close() {
         if (this.status == BidStatus.CLOSED) {
             throw new IllegalStateException("이미 마감된 공고입니다.");

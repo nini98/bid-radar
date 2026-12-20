@@ -121,6 +121,6 @@ class RegionMatchRuleTest {
     }
 
     private CompanyProfileContext profile(List<String> preferredRegions) {
-        return new CompanyProfileContext(Set.of(), Set.of(), preferredRegions, null, null, null, List.of(), List.of());
+        return new CompanyProfileContext(Set.of(), Set.of(), preferredRegions, null, null, null, List.of(), List.of(), Set.of());
     }
 }
