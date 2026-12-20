@@ -111,6 +111,7 @@ fetch "https://api.github.com/repos/nini98/bid-radar/issues/{PR번호}/reactions
 - `commit_sha`가 1번의 HEAD SHA와 같고 `status`가 `"completed"`이면 리뷰가 끝난 것이다. 아니면(이전 커밋 SHA이거나 `"running"`) 아직 안 끝난 것이므로 기다렸다가 다시 확인한다.
 - 끝났고 `has_any_findings`가 `false`이면 클린이다.
 - 끝났고 `has_any_findings`가 `true`이면, 지적 내용은 아래 인라인 리뷰 코멘트 기준으로 찾아 읽는다.
+  - 이전 커밋의 지적이 해결 표시 없이 열려 있으면 `has_any_findings`가 `true`로 남는다. 그래서 `original_commit_id`가 HEAD SHA인 인라인 코멘트가 없고, Codex가 그 커밋에 "Didn't find any major issues" 대화 코멘트를 남겼으면 클린으로 본다 (2026-12-20 PR #75에서 확인).
 
 세 엔드포인트는 판단 방식이 다르다.
 
