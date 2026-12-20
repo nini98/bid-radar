@@ -43,7 +43,8 @@ public class BidNotice extends BaseEntity {
     @Column(name = "industry_restriction", length = 100)
     private String industryRestriction;
 
-    @Column(name = "region_restriction", length = 100)
+    /** 참가 가능 지역을 ", "로 이어 붙인 값. null은 아직 받지 못함, 빈 문자열은 제한 없음 */
+    @Column(name = "region_restriction", columnDefinition = "TEXT")
     private String regionRestriction;
 
     @Column(name = "qualification_summary", columnDefinition = "TEXT")
@@ -109,6 +110,18 @@ public class BidNotice extends BaseEntity {
         notice.rawData = cmd.rawData();
         notice.collectedAt = LocalDateTime.now();
         return notice;
+    }
+
+    /**
+     * 참가 가능 지역을 채우거나 갱신한다. 새 공고를 저장할 때와 수집을 다시 돌렸을 때 쓴다.
+     * 정보를 받지 못했으면(null) 기존 값을 지우지 않는다.
+     *
+     * @return 값이 바뀌었는지. 바뀌었으면 적합도를 다시 계산해야 한다
+     */
+    public boolean updateRegionRestriction(String regionRestriction) {
+        if (regionRestriction == null || regionRestriction.equals(this.regionRestriction)) return false;
+        this.regionRestriction = regionRestriction;
+        return true;
     }
 
     public void close() {

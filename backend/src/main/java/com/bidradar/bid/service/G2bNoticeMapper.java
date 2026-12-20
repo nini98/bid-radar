@@ -3,6 +3,8 @@ package com.bidradar.bid.service;
 import com.bidradar.bid.domain.BidAttachment;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
+import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
+import com.bidradar.common.region.RegionNames;
 import com.bidradar.bid.service.command.BidNoticeCreateCommand;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -14,7 +16,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -68,6 +74,39 @@ public class G2bNoticeMapper {
                     item.bidNtceNo(), item.mainCnsttyNm(), item.pubPrcrmntClsfcNm(), item.dtilPrdctClsfcNoNm());
         }
         return resolved;
+    }
+
+    /**
+     * 참가가능지역 행을 공고번호 → 차수 → 지역 목록(", "로 이어 붙인 값)으로 모은다. 지역은 제한순번 순서로 중복 없이 둔다.
+     * 어느 차수를 쓸지는 공고 목록의 최신 차수로 정한다. 제한이 풀린 차수는 지역 행에 나타나지 않기 때문이다.
+     */
+    public Map<String, Map<Integer, String>> toRegionRestrictions(List<G2bRegionRestrictionItem> rows) {
+        Map<String, Map<Integer, List<G2bRegionRestrictionItem>>> grouped = rows.stream()
+                .filter(row -> row.bidNtceNo() != null && row.prtcptPsblRgnNm() != null && !row.prtcptPsblRgnNm().isBlank())
+                .collect(Collectors.groupingBy(G2bRegionRestrictionItem::bidNtceNo,
+                        Collectors.groupingBy(row -> parseOrder(row.bidNtceOrd()))));
+
+        Map<String, Map<Integer, String>> result = new HashMap<>();
+        grouped.forEach((noticeNo, byOrder) -> {
+            Map<Integer, String> joined = new HashMap<>();
+            byOrder.forEach((ord, orderRows) -> joined.put(ord, RegionNames.join(orderRows.stream()
+                    .sorted(Comparator.comparingInt(row -> parseOrder(row.lmtSno())))
+                    .map(row -> row.prtcptPsblRgnNm().trim())
+                    .distinct()
+                    .toList())));
+            result.put(noticeNo, joined);
+        });
+        return result;
+    }
+
+    /** 차수·순번 문자열("000", "1")을 숫자로 바꾼다. 비어 있거나 숫자가 아니면 0 */
+    public static int parseOrder(String s) {
+        if (s == null || s.isBlank()) return 0;
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     public List<BidAttachment> toAttachments(G2bNoticeItem item, BidNotice notice) {
