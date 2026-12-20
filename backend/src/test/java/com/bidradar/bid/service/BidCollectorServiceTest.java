@@ -137,6 +137,22 @@ class BidCollectorServiceTest {
     }
 
     @Test
+    @DisplayName("제한 정보를 모두 받아도 저장에 실패한 공고가 있으면 수집 미완료(false)를 돌려준다")
+    void 저장_실패가_있으면_미완료() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenReturn(List.of());
+        when(processor.process(eq(restricted), any())).thenThrow(new IllegalStateException("저장 실패"));
+
+        // when
+        boolean complete = service.collect(DATE);
+
+        // then
+        verify(processor).process(eq(unrestricted), any());
+        assertThat(complete).isFalse();
+    }
+
+    @Test
     @DisplayName("공고 목록을 받지 못하면 예외를 던지고 아무 공고도 처리하지 않는다")
     void 공고_목록_실패면_예외() {
         // given

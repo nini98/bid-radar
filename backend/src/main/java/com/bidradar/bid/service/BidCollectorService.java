@@ -34,8 +34,8 @@ public class BidCollectorService {
     /**
      * 그날 공고를 수집한다. 공고 목록을 받지 못하면 예외를 던진다.
      *
-     * @return 참가가능지역과 면허제한까지 모두 받았으면 true. false면 이번에 새로 저장된 공고 중
-     *         받지 못한 항목이 "정보 없음"으로 남아 있으므로, 같은 날짜를 다시 수집해야 채워진다
+     * @return 참가가능지역과 면허제한까지 모두 받고 모든 공고를 저장했으면 true. false면 저장하지 못한 공고나
+     *         "정보 없음"으로 남은 항목이 있으므로, 같은 날짜를 다시 수집해야 채워진다
      */
     public boolean collect(LocalDate date) {
         List<G2bNoticeItem> items = new ArrayList<>();
@@ -72,7 +72,7 @@ public class BidCollectorService {
                 date, counts.getOrDefault(ProcessResult.SAVED, 0), counts.getOrDefault(ProcessResult.UPDATED, 0),
                 counts.getOrDefault(ProcessResult.SKIPPED, 0), failed,
                 regionRestrictions != null ? "성공" : "실패", licenseRestrictions != null ? "성공" : "실패");
-        return regionRestrictions != null && licenseRestrictions != null;
+        return regionRestrictions != null && licenseRestrictions != null && failed == 0;
     }
 
     /**
