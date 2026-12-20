@@ -1,5 +1,6 @@
 package com.bidradar.bid.service;
 
+import com.bidradar.bid.domain.LicenseRestrictions;
 import com.bidradar.bid.infra.G2bApiClient;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.service.BidNoticeProcessor.ProcessResult;
@@ -13,6 +14,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -29,15 +31,23 @@ public class BidCollectorService {
         items.addAll(g2bApiClient.fetchServiceNotices(date));
         items.addAll(g2bApiClient.fetchGoodsNotices(date));
 
-        // 목록을 받은 뒤에 조회한다. 참가가능지역은 공고와 함께 등록되므로, 목록에 있는 공고의 지역은 이미 조회된다
-        Map<String, Map<Integer, String>> regionRestrictions = fetchRegionRestrictions(date);
+        // 목록을 받은 뒤에 조회한다. 참가 제한 정보는 공고와 함께 등록되므로, 목록에 있는 공고의 정보는 이미 조회된다.
+        // 둘은 따로 받는다. 한쪽이 실패해도 다른 쪽은 저장된다
+        Map<String, Map<Integer, String>> regionRestrictions = fetchOrNull("참가가능지역", date,
+                () -> g2bNoticeMapper.toRegionRestrictions(g2bApiClient.fetchRegionRestrictions(date)));
+        Map<String, Map<Integer, LicenseRestrictions>> licenseRestrictions = fetchOrNull("면허제한", date,
+                () -> g2bNoticeMapper.toLicenseRestrictions(g2bApiClient.fetchLicenseLimits(date)));
         Map<String, Integer> latestOrders = latestOrders(items);
 
         Map<ProcessResult, Integer> counts = new EnumMap<>(ProcessResult.class);
         int failed = 0;
         for (G2bNoticeItem item : items) {
             try {
-                ProcessResult result = processor.process(item, regionRestrictionOf(regionRestrictions, latestOrders, item));
+                Integer order = latestOrders.get(item.bidNtceNo());
+                NoticeRestrictions restrictions = new NoticeRestrictions(
+                        restrictionOf(regionRestrictions, item, order, ""),
+                        restrictionOf(licenseRestrictions, item, order, LicenseRestrictions.none()));
+                ProcessResult result = processor.process(item, restrictions);
                 counts.merge(result, 1, Integer::sum);
             } catch (Exception e) {
                 failed++;
@@ -45,22 +55,23 @@ public class BidCollectorService {
             }
         }
 
-        log.info("G2B 공고 수집 완료: date={}, 신규저장={}, 지역제한갱신={}, 변화없음={}, 실패={}, 지역제한수집={}",
+        log.info("G2B 공고 수집 완료: date={}, 신규저장={}, 참가제한갱신={}, 변화없음={}, 실패={}, 지역제한수집={}, 면허제한수집={}",
                 date, counts.getOrDefault(ProcessResult.SAVED, 0), counts.getOrDefault(ProcessResult.UPDATED, 0),
-                counts.getOrDefault(ProcessResult.SKIPPED, 0), failed, regionRestrictions != null ? "성공" : "실패");
+                counts.getOrDefault(ProcessResult.SKIPPED, 0), failed,
+                regionRestrictions != null ? "성공" : "실패", licenseRestrictions != null ? "성공" : "실패");
     }
 
-    /** 받지 못하면 null. 그날 공고는 모두 "지역 제한 정보 없음(채점 제외)"이 된다 */
-    private Map<String, Map<Integer, String>> fetchRegionRestrictions(LocalDate date) {
+    /** 받지 못하면 null. 그날 공고는 모두 그 항목이 "정보 없음(채점 제외)"이 된다 */
+    private static <T> T fetchOrNull(String label, LocalDate date, Supplier<T> fetch) {
         try {
-            return g2bNoticeMapper.toRegionRestrictions(g2bApiClient.fetchRegionRestrictions(date));
+            return fetch.get();
         } catch (Exception e) {
-            log.warn("G2B 참가가능지역 수집 실패, 이번 수집의 지역 제한은 비워 둔다: date={}, reason={}", date, e.getMessage());
+            log.warn("G2B {} 수집 실패, 이번 수집의 {}은 비워 둔다: date={}, reason={}", label, label, date, e.getMessage());
             return null;
         }
     }
 
-    /** 같은 공고가 차수별로 여러 행 오면 가장 큰 차수. 공고는 공고번호 하나로 저장되므로 모든 행에 같은 지역 제한을 넘긴다 */
+    /** 같은 공고가 차수별로 여러 행 오면 가장 큰 차수. 공고는 공고번호 하나로 저장되므로 모든 행에 같은 값을 넘긴다 */
     private static Map<String, Integer> latestOrders(List<G2bNoticeItem> items) {
         Map<String, Integer> latest = new HashMap<>();
         for (G2bNoticeItem item : items) {
@@ -69,11 +80,10 @@ public class BidCollectorService {
         return latest;
     }
 
-    /** 조회에 성공했는데 공고 목록의 최신 차수에 지역 행이 없으면 지역 제한이 없는 공고다 */
-    private static String regionRestrictionOf(Map<String, Map<Integer, String>> regionRestrictions,
-                                              Map<String, Integer> latestOrders, G2bNoticeItem item) {
-        if (regionRestrictions == null) return null;
-        return regionRestrictions.getOrDefault(item.bidNtceNo(), Map.of())
-                .getOrDefault(latestOrders.get(item.bidNtceNo()), "");
+    /** 조회에 성공했는데 공고 목록의 최신 차수에 행이 없으면 제한이 없는 공고다 */
+    private static <T> T restrictionOf(Map<String, Map<Integer, T>> restrictions, G2bNoticeItem item,
+                                       Integer latestOrder, T none) {
+        if (restrictions == null) return null;
+        return restrictions.getOrDefault(item.bidNtceNo(), Map.of()).getOrDefault(latestOrder, none);
     }
 }

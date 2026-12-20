@@ -4,6 +4,7 @@ import com.bidradar.bid.domain.BidAttachment;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.bid.dto.response.BidAttachmentResponse;
 import com.bidradar.bid.dto.response.BidNoticeDetailResponse;
+import com.bidradar.bid.dto.response.LicenseGroupResponse;
 import com.bidradar.bid.dto.response.MatchResultResponse;
 import com.bidradar.match.domain.BidMatchResult;
 import org.mapstruct.Mapper;
@@ -11,7 +12,7 @@ import org.mapstruct.Mapping;
 
 import java.util.List;
 
-@Mapper(componentModel = "spring")
+@Mapper(componentModel = "spring", imports = LicenseGroupResponse.class)
 public interface BidNoticeMapper {
 
     @Mapping(source = "downloaded", target = "isDownloaded")
@@ -31,6 +32,7 @@ public interface BidNoticeMapper {
     @Mapping(source = "notice.contractType", target = "contractType")
     @Mapping(source = "notice.industryRestriction", target = "industryRestriction")
     @Mapping(source = "notice.regionRestriction", target = "regionRestriction")
+    @Mapping(target = "licenseRestrictions", expression = "java(LicenseGroupResponse.from(notice.getLicenseRestrictions()))")
     @Mapping(source = "notice.qualificationSummary", target = "qualificationSummary")
     @Mapping(source = "notice.noticeUrl", target = "noticeUrl")
     @Mapping(source = "notice.publishedAt", target = "publishedAt")

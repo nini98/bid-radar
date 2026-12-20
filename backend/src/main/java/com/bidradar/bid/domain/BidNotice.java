@@ -47,6 +47,11 @@ public class BidNotice extends BaseEntity {
     @Column(name = "region_restriction", columnDefinition = "TEXT")
     private String regionRestriction;
 
+    /** 면허제한. null은 아직 받지 못함, 그룹이 비어 있으면 제한 없음 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "license_restrictions", columnDefinition = "jsonb")
+    private LicenseRestrictions licenseRestrictions;
+
     @Column(name = "qualification_summary", columnDefinition = "TEXT")
     private String qualificationSummary;
 
@@ -121,6 +126,13 @@ public class BidNotice extends BaseEntity {
     public boolean updateRegionRestriction(String regionRestriction) {
         if (regionRestriction == null || regionRestriction.equals(this.regionRestriction)) return false;
         this.regionRestriction = regionRestriction;
+        return true;
+    }
+
+    /** 받은 면허제한이 저장된 값과 다를 때만 바꾼다. null(받지 못함)은 기존 값을 지우지 않는다 */
+    public boolean updateLicenseRestrictions(LicenseRestrictions licenseRestrictions) {
+        if (licenseRestrictions == null || licenseRestrictions.equals(this.licenseRestrictions)) return false;
+        this.licenseRestrictions = licenseRestrictions;
         return true;
     }
 

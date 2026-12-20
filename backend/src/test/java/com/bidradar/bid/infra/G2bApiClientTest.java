@@ -1,5 +1,6 @@
 package com.bidradar.bid.infra;
 
+import com.bidradar.bid.infra.dto.G2bLicenseLimitItem;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
 import com.bidradar.config.G2bProperties;
@@ -294,6 +295,96 @@ class G2bApiClientTest {
         // when, then
         assertThatThrownBy(() -> client.fetchRegionRestrictions(TEST_DATE))
                 .isInstanceOf(G2bApiException.class);
+    }
+
+    @Test
+    @DisplayName("면허제한을 여러 페이지에 걸쳐 모두 받는다")
+    void 면허제한_여러페이지_수집() {
+        // given
+        G2bApiClient pagedClient = pagedClient();
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoLicenseLimit.*"))
+                .withQueryParam("pageNo", equalTo("1"))
+                .willReturn(okJson(licenseResponse(2, "R1|000|1|1|전기공사업/0037"))));
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoLicenseLimit.*"))
+                .withQueryParam("pageNo", equalTo("2"))
+                .willReturn(okJson(licenseResponse(2, "R1|000|2|2|정보통신공사업/0036"))));
+
+        // when
+        List<G2bLicenseLimitItem> rows = pagedClient.fetchLicenseLimits(TEST_DATE);
+
+        // then
+        assertThat(rows).extracting(G2bLicenseLimitItem::lcnsLmtNm)
+                .containsExactly("전기공사업/0037", "정보통신공사업/0036");
+    }
+
+    @Test
+    @DisplayName("면허제한 두 번째 페이지가 실패하면 예외를 던지고, 메시지에 서비스 키를 담지 않는다")
+    void 면허제한_중간페이지_실패면_예외() {
+        // given
+        G2bApiClient pagedClient = pagedClient();
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoLicenseLimit.*"))
+                .withQueryParam("pageNo", equalTo("1"))
+                .willReturn(okJson(licenseResponse(2, "R1|000|1|1|전기공사업/0037"))));
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoLicenseLimit.*"))
+                .withQueryParam("pageNo", equalTo("2"))
+                .willReturn(serverError()));
+
+        // when, then
+        assertThatThrownBy(() -> pagedClient.fetchLicenseLimits(TEST_DATE))
+                .isInstanceOf(G2bApiException.class)
+                .hasNoCause()
+                .message().doesNotContain("testkey");
+    }
+
+    @Test
+    @DisplayName("면허제한 페이지 사이에 같은 행이 다시 와서 다른 행이 빠지면 예외를 던진다")
+    void 면허제한_중복행으로_일부가_빠지면_예외() {
+        // given
+        G2bApiClient pagedClient = pagedClient();
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoLicenseLimit.*"))
+                .willReturn(okJson(licenseResponse(2, "R1|000|1|1|전기공사업/0037"))));
+
+        // when, then
+        assertThatThrownBy(() -> pagedClient.fetchLicenseLimits(TEST_DATE))
+                .isInstanceOf(G2bApiException.class)
+                .hasMessageContaining("면허제한")
+                .hasMessageContaining("중복");
+    }
+
+    @Test
+    @DisplayName("같은 공고·차수에서 그룹이 달라도 순번이 같으면 다른 행으로 본다")
+    void 면허제한_그룹이_다르면_다른행() {
+        // given
+        wireMockServer.stubFor(get(urlPathMatching(".*getBidPblancListInfoLicenseLimit.*"))
+                .willReturn(okJson(licenseResponse(2, "R1|000|1|1|전기공사업/0037", "R1|000|2|1|정보통신공사업/0036"))));
+
+        // when
+        List<G2bLicenseLimitItem> rows = client.fetchLicenseLimits(TEST_DATE);
+
+        // then
+        assertThat(rows).hasSize(2);
+    }
+
+    private G2bApiClient pagedClient() {
+        G2bProperties properties = new G2bProperties();
+        properties.setBaseUrl("http://localhost:" + wireMockServer.port() + "/");
+        properties.setServiceKey("testkey");
+        properties.setPageSize(1);
+        return new G2bApiClient(RestClient.builder(), properties, new ObjectMapper());
+    }
+
+    /** row 형식: "공고번호|차수|제한그룹|제한순번|면허명/코드" */
+    private String licenseResponse(int totalCount, String... rows) {
+        String items = java.util.Arrays.stream(rows).map(row -> {
+            String[] f = row.split("\\|");
+            return """
+                    {"bidNtceNo":"%s","bidNtceOrd":"%s","lmtGrpNo":"%s","lmtSno":"%s","lcnsLmtNm":"%s","permsnIndstrytyList":"","indstrytyMfrcFldList":"","rgstDt":"2025-06-17 09:00:00","bsnsDivNm":"공사"}"""
+                    .formatted(f[0], f[1], f[2], f[3], f[4]);
+        }).collect(java.util.stream.Collectors.joining(","));
+        return """
+                {"response":{"header":{"resultCode":"00","resultMsg":"정상"},
+                 "body":{"items":[%s],"numOfRows":10,"pageNo":1,"totalCount":%d}}}
+                """.formatted(items, totalCount);
     }
 
     /** row 형식: "공고번호|차수|제한순번|지역명" */

@@ -26,23 +26,21 @@ public class BidNoticeProcessor {
     private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * 새 공고면 저장하고, 이미 있는 공고면 참가가능지역만 채우거나 갱신한다.
-     * 어느 쪽이든 적합도에 반영해야 하면 BidNoticeCollectedEvent를 발행해 다시 계산하게 한다.
-     *
-     * @param regionRestriction 참가 가능 지역. null은 받지 못함(기존 값 유지), 빈 문자열은 제한 없음
+     * 새 공고면 저장하고, 이미 있는 공고면 참가 제한 정보(지역, 면허)만 채우거나 갱신한다.
+     * 어느 쪽이든 적합도에 반영해야 하면 BidNoticeCollectedEvent를 한 번 발행해 다시 계산하게 한다.
      */
     @Transactional
-    public ProcessResult process(G2bNoticeItem item, String regionRestriction) {
+    public ProcessResult process(G2bNoticeItem item, NoticeRestrictions restrictions) {
         Optional<BidNotice> existing = bidNoticeRepository.findByExternalNoticeId(item.bidNtceNo());
         if (existing.isPresent()) {
             BidNotice notice = existing.get();
-            if (!notice.updateRegionRestriction(regionRestriction)) return ProcessResult.SKIPPED;
+            if (!applyRestrictions(notice, restrictions)) return ProcessResult.SKIPPED;
             eventPublisher.publishEvent(new BidNoticeCollectedEvent(notice.getId()));
             return ProcessResult.UPDATED;
         }
 
         BidNotice notice = BidNotice.create(g2bNoticeMapper.toCommand(item));
-        notice.updateRegionRestriction(regionRestriction);
+        applyRestrictions(notice, restrictions);
         bidNoticeRepository.save(notice);
 
         List<BidAttachment> attachments = g2bNoticeMapper.toAttachments(item, notice);
@@ -54,10 +52,17 @@ public class BidNoticeProcessor {
         return ProcessResult.SAVED;
     }
 
+    /** 둘 다 적용해야 하므로 단락 평가(||)를 쓰지 않는다 */
+    private static boolean applyRestrictions(BidNotice notice, NoticeRestrictions restrictions) {
+        boolean regionChanged = notice.updateRegionRestriction(restrictions.region());
+        boolean licenseChanged = notice.updateLicenseRestrictions(restrictions.licenses());
+        return regionChanged || licenseChanged;
+    }
+
     public enum ProcessResult {
         /** 새 공고를 저장했다 */
         SAVED,
-        /** 이미 있는 공고의 참가가능지역을 갱신했다 */
+        /** 이미 있는 공고의 참가 제한 정보(지역, 면허)를 갱신했다 */
         UPDATED,
         /** 이미 있고 바뀐 것이 없다 */
         SKIPPED
