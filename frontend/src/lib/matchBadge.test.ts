@@ -6,6 +6,10 @@ function summary(totalScore: number): MatchResultSummary {
   return { status: 'SUCCESS', totalScore, grade: 'RECOMMENDED', displayText: '추천' };
 }
 
+function noScoreSummary(): MatchResultSummary {
+  return { status: 'SUCCESS', totalScore: null, grade: null, displayText: null };
+}
+
 function failedSummary(): MatchResultSummary {
   return { status: 'FAILED', totalScore: null, grade: null, displayText: null };
 }
@@ -28,6 +32,10 @@ describe('matchBadgeStyle', () => {
     expect(matchBadgeStyle(null)).toBe('bg-gray-50 text-gray-400');
   });
 
+  it('점수 없음이면 회색 스타일을 반환한다', () => {
+    expect(matchBadgeStyle(noScoreSummary())).toBe('bg-gray-50 text-gray-400');
+  });
+
   it('status가 FAILED면 빨강 스타일을 반환한다', () => {
     expect(matchBadgeStyle(failedSummary())).toBe('bg-red-50 text-red-500');
   });
@@ -44,5 +52,9 @@ describe('matchBadgeLabel', () => {
 
   it('status가 FAILED면 "계산 실패"를 반환한다', () => {
     expect(matchBadgeLabel(failedSummary())).toBe('계산 실패');
+  });
+
+  it('SUCCESS인데 총점이 없으면 "점수 없음"을 반환한다', () => {
+    expect(matchBadgeLabel(noScoreSummary())).toBe('점수 없음');
   });
 });

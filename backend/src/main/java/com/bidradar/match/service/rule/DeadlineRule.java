@@ -26,11 +26,11 @@ public class DeadlineRule implements ScoreRule {
         LocalDateTime deadline = bid.getBidDeadline();
         Integer deadlineMinDays = profile.deadlineMinDays();
 
-        if (deadline == null) {
-            return new ScoreResult(RULE_NAME, MAX_SCORE, MAX_SCORE, "입찰 마감일 정보 없음", List.of());
-        }
         if (deadlineMinDays == null) {
-            return new ScoreResult(RULE_NAME, MAX_SCORE, MAX_SCORE, "마감 여유 선호 미설정", List.of());
+            return ScoreResult.excluded(RULE_NAME, "마감 여유 선호 미설정");
+        }
+        if (deadline == null) {
+            return ScoreResult.excluded(RULE_NAME, "입찰 마감일 정보 없음");
         }
 
         long daysRemaining = ChronoUnit.DAYS.between(LocalDateTime.now(clock), deadline);

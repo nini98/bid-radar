@@ -12,36 +12,41 @@ import java.util.List;
 public class BidTypeRule implements ScoreRule {
 
     private static final String RULE_NAME = "bidType";
-    private static final int MAX_SCORE = 10;
-    private static final int HALF_SCORE = 5;
+    private static final int PART_SCORE = 5;
 
     @Override
     public ScoreResult calculate(BidNotice bid, Company company, CompanyProfileContext profile) {
         List<String> matched = new ArrayList<>();
         List<String> reasons = new ArrayList<>();
 
-        int bidTypeScore = evaluate(profile.preferredBidTypes(), bid.getBidType(), "입찰 방식", matched, reasons);
-        int contractTypeScore = evaluate(profile.preferredContractTypes(), bid.getContractType(), "계약 방식", matched, reasons);
+        // 입찰 방식·계약 방식을 각각 5점으로 보고, 채점할 수 있는 쪽만 점수와 만점에 넣는다 (Issue #92)
+        Part bidTypePart = evaluate(profile.preferredBidTypes(), bid.getBidType(), "입찰 방식", matched, reasons);
+        Part contractTypePart = evaluate(profile.preferredContractTypes(), bid.getContractType(), "계약 방식", matched, reasons);
 
-        int score = bidTypeScore + contractTypeScore;
-        return new ScoreResult(RULE_NAME, score, MAX_SCORE, String.join(", ", reasons), matched);
+        int score = bidTypePart.score() + contractTypePart.score();
+        int maxScore = bidTypePart.maxScore() + contractTypePart.maxScore();
+        return new ScoreResult(RULE_NAME, score, maxScore, String.join(", ", reasons), matched);
     }
 
-    private int evaluate(List<String> preferred, String actual, String label, List<String> matched, List<String> reasons) {
+    private Part evaluate(List<String> preferred, String actual, String label, List<String> matched, List<String> reasons) {
         if (preferred == null || preferred.isEmpty()) {
             reasons.add(label + " 선호 미설정");
-            return HALF_SCORE;
+            return Part.EXCLUDED;
         }
-        if (actual == null) {
-            reasons.add(label + " 정보 없음");
-            return HALF_SCORE;
+        if (actual == null || actual.isBlank()) {
+            reasons.add("공고 " + label + " 정보 없음");
+            return Part.EXCLUDED;
         }
         if (preferred.contains(actual)) {
             matched.add(actual);
             reasons.add(label + " 선호 일치: " + actual);
-            return HALF_SCORE;
+            return new Part(PART_SCORE, PART_SCORE);
         }
         reasons.add(label + " 선호와 불일치");
-        return 0;
+        return new Part(0, PART_SCORE);
+    }
+
+    private record Part(int score, int maxScore) {
+        static final Part EXCLUDED = new Part(0, 0);
     }
 }

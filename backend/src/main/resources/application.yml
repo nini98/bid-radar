@@ -32,6 +32,9 @@ spring:
 
 app:
   name: bid-radar
+  match:
+    rule-version-recalculation:
+      enabled: true  # 서버 시작 시 예전 채점 규칙 버전 결과가 있는 회사를 다시 계산 (Issue #92)
   jwt:
     secret: ${JWT_SECRET:local-dev-secret-key-must-be-at-least-32-bytes}
     access-token-expiration-minutes: 30

@@ -17,6 +17,22 @@ class TechTagMatchRuleTest {
     private final TechTagMatchRule rule = new TechTagMatchRule();
 
     @Test
+    @DisplayName("보유 기술 태그를 적지 않았으면 채점에서 제외된다")
+    void 기술태그_미설정시_채점제외() {
+        // given
+        BidNotice bid = bidNotice("행사 대행 용역", null);
+        CompanyProfileContext profile = profile(Set.of());
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("보유 기술 태그 미설정");
+    }
+
+    @Test
     @DisplayName("공고명에 보유 기술 태그가 포함되면 만점을 받는다")
     void 공고명에_기술태그포함시_만점() {
         // given

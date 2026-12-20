@@ -22,8 +22,8 @@ class DeadlineRuleTest {
     private final DeadlineRule rule = new DeadlineRule(Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
 
     @Test
-    @DisplayName("입찰 마감일이 없으면 만점을 받는다")
-    void 마감일없으면_만점() {
+    @DisplayName("입찰 마감일이 없으면 채점에서 제외된다")
+    void 마감일없으면_채점제외() {
         // given
         BidNotice bid = bidNotice(null);
         CompanyProfileContext profile = profile(10);
@@ -32,12 +32,14 @@ class DeadlineRuleTest {
         ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
 
         // then
-        assertThat(result.score()).isEqualTo(10);
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("입찰 마감일 정보 없음");
     }
 
     @Test
-    @DisplayName("마감 여유 선호가 미설정이면 만점을 받는다")
-    void 마감여유선호_미설정시_만점() {
+    @DisplayName("마감 여유 선호가 미설정이면 채점에서 제외된다")
+    void 마감여유선호_미설정시_채점제외() {
         // given
         BidNotice bid = bidNotice(NOW.plusDays(1));
         CompanyProfileContext profile = profile(null);
@@ -46,7 +48,9 @@ class DeadlineRuleTest {
         ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
 
         // then
-        assertThat(result.score()).isEqualTo(10);
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("마감 여유 선호 미설정");
     }
 
     @Test

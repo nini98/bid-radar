@@ -27,6 +27,7 @@ import com.bidradar.company.repository.CompanyProjectExperienceRepository;
 import com.bidradar.company.repository.CompanyRepository;
 import com.bidradar.company.repository.CompanyTechTagRepository;
 import com.bidradar.match.domain.MatchCalculationStatus;
+import com.bidradar.match.service.MatchCalculationStatusCoordinator;
 import com.bidradar.match.event.MatchRecalculationRequestedEvent;
 import com.bidradar.match.repository.MatchCalculationStatusRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,7 +91,8 @@ class CompanyProfileServiceTest {
                 companyCertificateRepository, companyLicenseRepository, companyProjectExperienceRepository,
                 companyBidPreferenceRepository, techTagRepository, businessAreaRepository, licenseCodeRepository,
                 userRepository, codeMapper, companyProfileMapper,
-                matchCalculationStatusRepository, eventPublisher
+                // 잠금 획득은 coordinator로 옮겨졌지만(Issue #92) 저장소 수준 동작을 그대로 검증하려고 실제 객체를 쓴다
+                new MatchCalculationStatusCoordinator(matchCalculationStatusRepository, null), eventPublisher
         );
     }
 

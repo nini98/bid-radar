@@ -16,6 +16,22 @@ class BusinessAreaMatchRuleTest {
     private final BusinessAreaMatchRule rule = new BusinessAreaMatchRule();
 
     @Test
+    @DisplayName("보유 사업 분야를 적지 않았으면 채점에서 제외된다")
+    void 사업분야_미설정시_채점제외() {
+        // given
+        BidNotice bid = bidNotice("행사 대행 용역", null);
+        CompanyProfileContext profile = profile(Set.of());
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("보유 사업 분야 미설정");
+    }
+
+    @Test
     @DisplayName("공고명에 보유 사업 분야가 포함되면 만점을 받는다")
     void 공고명에_사업분야포함시_만점() {
         // given

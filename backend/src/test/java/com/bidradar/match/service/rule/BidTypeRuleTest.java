@@ -44,8 +44,8 @@ class BidTypeRuleTest {
     }
 
     @Test
-    @DisplayName("선호 조건이 미설정이면 해당 항목은 만점 처리된다")
-    void 선호미설정시_만점처리() {
+    @DisplayName("입찰·계약 방식 선호가 모두 미설정이면 항목 전체가 채점에서 제외된다")
+    void 선호미설정시_채점제외() {
         // given
         BidNotice bid = bidNotice("전자입찰", "일반경쟁");
         CompanyProfileContext profile = profile(List.of(), List.of());
@@ -54,7 +54,56 @@ class BidTypeRuleTest {
         ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
 
         // then
-        assertThat(result.score()).isEqualTo(10);
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("입찰 방식 선호 미설정, 계약 방식 선호 미설정");
+    }
+
+    @Test
+    @DisplayName("입찰 방식만 적었고 일치하면 그 5점만 채점된다")
+    void 입찰방식만_설정_일치시_5점중5점() {
+        // given
+        BidNotice bid = bidNotice("전자입찰", "일반경쟁");
+        CompanyProfileContext profile = profile(List.of("전자입찰"), List.of());
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isEqualTo(5);
+        assertThat(result.maxScore()).isEqualTo(5);
+        assertThat(result.reason()).isEqualTo("입찰 방식 선호 일치: 전자입찰, 계약 방식 선호 미설정");
+    }
+
+    @Test
+    @DisplayName("입찰 방식만 적었고 불일치하면 5점 만점에 0점이다")
+    void 입찰방식만_설정_불일치시_5점중0점() {
+        // given
+        BidNotice bid = bidNotice("전자입찰", "일반경쟁");
+        CompanyProfileContext profile = profile(List.of("직찰"), List.of());
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("공고에 입찰·계약 방식 정보가 모두 없으면 항목 전체가 채점에서 제외된다")
+    void 공고정보없으면_채점제외() {
+        // given
+        BidNotice bid = bidNotice(null, null);
+        CompanyProfileContext profile = profile(List.of("전자입찰"), List.of("일반경쟁"));
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("공고 입찰 방식 정보 없음, 공고 계약 방식 정보 없음");
     }
 
     @Test

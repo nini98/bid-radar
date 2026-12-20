@@ -175,6 +175,88 @@ class MatchingEngineTest {
         assertThat(result.totalScore().intValue()).isEqualTo(83); // 100/120 * 100 반올림
     }
 
+    @Test
+    @DisplayName("회사가 적은 조건 6개가 모두 채점 제외면 참가 자격 점수가 있어도 총점·등급이 없다")
+    void 선호조건이_모두_채점제외면_점수없음() throws Exception {
+        // given
+        stubResults(
+                ScoreResult.excluded("techTagMatch", "보유 기술 태그 미설정"),
+                ScoreResult.excluded("businessAreaMatch", "보유 사업 분야 미설정"),
+                ScoreResult.excluded("budgetRange", "선호 예산 범위 미설정"),
+                ScoreResult.excluded("regionMatch", "선호 지역 미설정"),
+                new ScoreResult("industryRestriction", 10, 10, "면허 일치", List.of()),
+                ScoreResult.excluded("bidType", "입찰 방식 선호 미설정, 계약 방식 선호 미설정"),
+                ScoreResult.excluded("deadline", "마감 여유 선호 미설정"),
+                new ScoreResult("regionRestriction", 5, 5, "참가 가능 지역", List.of()));
+
+        // when
+        MatchCalculationResult result = engine().calculate(bid(), null, profile());
+
+        // then
+        assertThat(result.totalScore()).isNull();
+        assertThat(result.grade()).isNull();
+        JsonNode node = objectMapper.readTree(result.matchedKeywords());
+        assertThat(node).hasSize(8);
+        assertThat(node.get(0).get("maxScore").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("기술 태그만 적었고 일치하면 채점 제외 항목은 빼고 100점이 된다")
+    void 기술태그만_채점되고_일치하면_100점() {
+        // given
+        stubResults(
+                new ScoreResult("techTagMatch", 20, 20, "보유 기술 태그 일치: Java", List.of("Java")),
+                ScoreResult.excluded("businessAreaMatch", "보유 사업 분야 미설정"),
+                ScoreResult.excluded("budgetRange", "선호 예산 범위 미설정"),
+                ScoreResult.excluded("regionMatch", "선호 지역 미설정"),
+                ScoreResult.excluded("industryRestriction", "공고 면허 제한 정보 없음"),
+                ScoreResult.excluded("bidType", "입찰 방식 선호 미설정, 계약 방식 선호 미설정"),
+                ScoreResult.excluded("deadline", "마감 여유 선호 미설정"),
+                ScoreResult.excluded("regionRestriction", "공고 참가 지역 정보 없음"));
+
+        // when
+        MatchCalculationResult result = engine().calculate(bid(), null, profile());
+
+        // then
+        assertThat(result.totalScore().intValue()).isEqualTo(100);
+        assertThat(result.grade()).isEqualTo(MatchGrade.STRONG_REVIEW);
+    }
+
+    @Test
+    @DisplayName("기술 태그만 적었고 일치하지 않으면 점수 없음이 아니라 0점이다")
+    void 기술태그만_채점되고_불일치면_0점() {
+        // given
+        stubResults(
+                new ScoreResult("techTagMatch", 0, 20, "보유 기술 태그와 일치하는 내용 없음", List.of()),
+                ScoreResult.excluded("businessAreaMatch", "보유 사업 분야 미설정"),
+                ScoreResult.excluded("budgetRange", "선호 예산 범위 미설정"),
+                ScoreResult.excluded("regionMatch", "선호 지역 미설정"),
+                ScoreResult.excluded("industryRestriction", "공고 면허 제한 정보 없음"),
+                ScoreResult.excluded("bidType", "입찰 방식 선호 미설정, 계약 방식 선호 미설정"),
+                ScoreResult.excluded("deadline", "마감 여유 선호 미설정"),
+                ScoreResult.excluded("regionRestriction", "공고 참가 지역 정보 없음"));
+
+        // when
+        MatchCalculationResult result = engine().calculate(bid(), null, profile());
+
+        // then
+        assertThat(result.totalScore().intValue()).isZero();
+        assertThat(result.grade()).isEqualTo(MatchGrade.NEED_REVIEW);
+    }
+
+    private void stubResults(ScoreResult tech, ScoreResult business, ScoreResult budget, ScoreResult region,
+                             ScoreResult industry, ScoreResult type, ScoreResult deadlineResult,
+                             ScoreResult regionRestrict) {
+        given(techTagMatch.calculate(any(), any(), any())).willReturn(tech);
+        given(businessAreaMatch.calculate(any(), any(), any())).willReturn(business);
+        given(budgetRange.calculate(any(), any(), any())).willReturn(budget);
+        given(regionMatch.calculate(any(), any(), any())).willReturn(region);
+        given(industryRestriction.calculate(any(), any(), any())).willReturn(industry);
+        given(bidType.calculate(any(), any(), any())).willReturn(type);
+        given(deadline.calculate(any(), any(), any())).willReturn(deadlineResult);
+        given(regionRestriction.calculate(any(), any(), any())).willReturn(regionRestrict);
+    }
+
     private void stub(int tech, int business, int budget, int region,
                        int industry, int type, int deadlineScore, int regionRestrict) {
         given(techTagMatch.calculate(any(), any(), any()))

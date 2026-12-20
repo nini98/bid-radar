@@ -5,11 +5,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface BidMatchResultRepository extends JpaRepository<BidMatchResult, Long> {
 
     Optional<BidMatchResult> findByBidNoticeIdAndCompanyId(Long bidNoticeId, Long companyId);
+
+    /** 주어진 채점 규칙 버전보다 낮은 버전으로 계산된 결과가 하나라도 있는 회사 (Issue #92) */
+    @Query("SELECT DISTINCT r.company.id FROM BidMatchResult r WHERE r.ruleVersion < :version ORDER BY r.company.id")
+    List<Long> findCompanyIdsWithRuleVersionBelow(@Param("version") int version);
 
     /**
      * 공고×회사 조합 단위로 트랜잭션이 끝날 때까지 잠근다 (PostgreSQL advisory lock, Issue #53).

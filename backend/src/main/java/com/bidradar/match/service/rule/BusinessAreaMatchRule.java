@@ -15,6 +15,9 @@ public class BusinessAreaMatchRule implements ScoreRule {
 
     @Override
     public ScoreResult calculate(BidNotice bid, Company company, CompanyProfileContext profile) {
+        if (profile.businessAreaNames() == null || profile.businessAreaNames().isEmpty()) {
+            return ScoreResult.excluded(RULE_NAME, "보유 사업 분야 미설정");
+        }
         String searchText = buildSearchText(bid);
         List<String> matched = profile.businessAreaNames().stream()
                 .filter(keyword -> KeywordMatcher.contains(searchText, keyword))

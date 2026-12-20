@@ -2,6 +2,7 @@ package com.bidradar.match.service;
 
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.company.domain.Company;
+import com.bidradar.match.domain.MatchCalculationStatus;
 import com.bidradar.match.domain.MatchCalculationStatusType;
 import com.bidradar.match.repository.MatchCalculationStatusRepository;
 import lombok.RequiredArgsConstructor;
@@ -10,7 +11,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -19,6 +24,26 @@ public class MatchCalculationStatusCoordinator {
 
     private final MatchCalculationStatusRepository matchCalculationStatusRepository;
     private final MatchCalculationService matchCalculationService;
+
+    /**
+     * 회사 재계산 잠금을 얻는다. 상태 row가 없으면 IN_PROGRESS로 새로 만들고, 있으면 진행 중이 아니거나
+     * 낡은(5분) 잠금일 때만 새 토큰으로 가져온다. 프로필 저장과 서버 시작 시 규칙 버전 재계산(Issue #92)이 같이 쓴다.
+     *
+     * @return 얻은 잠금 토큰, 다른 재계산이 진행 중이면 빈 값
+     */
+    @Transactional
+    public Optional<String> tryAcquireLock(Company company) {
+        String newToken = UUID.randomUUID().toString();
+        Optional<MatchCalculationStatus> existing = matchCalculationStatusRepository.findByCompanyId(company.getId());
+        if (existing.isEmpty()) {
+            matchCalculationStatusRepository.save(MatchCalculationStatus.start(company, newToken));
+            return Optional.of(newToken);
+        }
+
+        Instant staleBefore = Instant.now().minus(Duration.ofMinutes(MatchCalculationStatus.LOCK_STALE_MINUTES));
+        int acquired = matchCalculationStatusRepository.acquireLock(existing.get().getId(), staleBefore, newToken);
+        return acquired == 0 ? Optional.empty() : Optional.of(newToken);
+    }
 
     /**
      * 락 토큰 확인(heartbeat)과 결과 저장을 하나의 트랜잭션으로 묶는다.
