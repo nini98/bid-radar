@@ -3,6 +3,7 @@ package com.bidradar.common.region;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * 지역 이름 비교. 나라장터 지역 이름은 "경기도"처럼 시·도만 오거나 "경기도 수원시"처럼 시·군·구까지 온다.
@@ -22,6 +23,19 @@ public final class RegionNames {
     );
 
     private RegionNames() {}
+
+    /**
+     * 시·도 하나로 검색할 때 같은 시·도로 볼 이름. 현재 이름이 먼저 오고 옛 이름이 뒤따른다.
+     * 옛 이름을 넘겨도 현재 이름 기준으로 돌려준다 ("강원도" → [강원특별자치도, 강원도]).
+     */
+    public static List<String> sidoNames(String sido) {
+        String current = SIDO_ALIASES.getOrDefault(sido.trim(), sido.trim());
+        return Stream.concat(Stream.of(current), SIDO_ALIASES.entrySet().stream()
+                        .filter(alias -> alias.getValue().equals(current))
+                        .map(Map.Entry::getKey)
+                        .sorted())
+                .toList();
+    }
 
     /** 저장된 지역 목록 문자열을 이름 목록으로 나눈다. 비어 있으면 빈 목록 */
     public static List<String> split(String joined) {

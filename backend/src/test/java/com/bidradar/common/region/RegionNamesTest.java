@@ -44,6 +44,15 @@ class RegionNamesTest {
     }
 
     @Test
+    @DisplayName("시·도로 검색할 이름은 현재 이름이 먼저 오고 옛 이름이 뒤따르며, 옛 이름을 넘겨도 같다")
+    void sidoNames() {
+        assertThat(RegionNames.sidoNames("경기도")).containsExactly("경기도");
+        assertThat(RegionNames.sidoNames("강원특별자치도")).containsExactly("강원특별자치도", "강원도");
+        assertThat(RegionNames.sidoNames("강원도")).containsExactly("강원특별자치도", "강원도");
+        assertThat(RegionNames.sidoNames("전남광주통합특별시")).containsExactly("전남광주통합특별시", "광주광역시", "전라남도");
+    }
+
+    @Test
     @DisplayName("3곳까지는 모두 적고, 4곳 이상이면 첫 지역 외 N곳으로 줄인다")
     void summarize() {
         assertThat(RegionNames.summarize(List.of("부산광역시", "울산광역시", "경상남도"))).isEqualTo("부산광역시, 울산광역시, 경상남도");

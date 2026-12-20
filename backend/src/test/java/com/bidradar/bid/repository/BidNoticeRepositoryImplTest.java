@@ -240,6 +240,93 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
                 .containsExactly(secondBid.getId(), firstBid.getId());
     }
 
+    @Test
+    @DisplayName("시·도로 검색하면 시·도만 적힌 공고와 그 시·도의 시·군·구 공고가 나오고, 다른 시·도와 지역이 빈 공고는 빠진다")
+    void 시도로_검색하면_시군구_공고도_나온다() {
+        // given
+        persistRegionBids("R-1", "경기도", "R-2", "경기도 수원시", "R-3", "서울특별시 강남구", "R-4", "", "R-5", null);
+
+        // when
+        Page<BidNoticeSummaryResponse> page = searchRegion("경기도");
+
+        // then
+        assertThat(page.getContent()).extracting(BidNoticeSummaryResponse::title)
+                .containsExactlyInAnyOrder("지역검색 R-1", "지역검색 R-2");
+        assertThat(page.getTotalElements()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("현재 이름으로 검색하면 옛 이름으로 적힌 공고도 나온다")
+    void 현재_이름으로_검색하면_옛_이름_공고도_나온다() {
+        // given
+        persistRegionBids("R-1", "강원도 춘천시", "R-2", "강원특별자치도", "R-3", "광주광역시 북구", "R-4", "전라남도 여수시",
+                "R-5", "전남광주통합특별시 목포시");
+
+        // when // then
+        assertThat(searchRegion("강원특별자치도").getContent()).extracting(BidNoticeSummaryResponse::title)
+                .containsExactlyInAnyOrder("지역검색 R-1", "지역검색 R-2");
+        assertThat(searchRegion("전남광주통합특별시").getContent()).extracting(BidNoticeSummaryResponse::title)
+                .containsExactlyInAnyOrder("지역검색 R-3", "지역검색 R-4", "지역검색 R-5");
+    }
+
+    @Test
+    @DisplayName("옛 이름으로 검색해도 현재 이름으로 검색한 것과 같다")
+    void 옛_이름으로_검색해도_현재_이름과_같다() {
+        // given
+        persistRegionBids("R-1", "강원도 춘천시", "R-2", "강원특별자치도 원주시");
+
+        // when // then
+        assertThat(searchRegion("강원도").getContent()).extracting(BidNoticeSummaryResponse::title)
+                .containsExactlyInAnyOrder("지역검색 R-1", "지역검색 R-2");
+    }
+
+    @Test
+    @DisplayName("지역 값에 패턴 문자가 있어도 글자 그대로 비교해 다른 공고가 섞이지 않는다")
+    void 지역_값의_패턴_문자는_글자로_비교한다() {
+        // given
+        persistRegionBids("R-1", "경기도 수원시", "R-2", "서울특별시");
+
+        // when // then
+        assertThat(searchRegion("%").getContent()).isEmpty();
+        assertThat(searchRegion("_").getContent()).isEmpty();
+        assertThat(searchRegion("경기_").getContent()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("지역 조건을 키워드와 함께 쓰면 건수와 페이지가 실제 결과와 맞는다")
+    void 지역과_키워드를_함께_쓰면_건수가_맞는다() {
+        // given
+        persistRegionBids("R-1", "경기도", "R-2", "경기도 수원시", "R-3", "경기도 성남시", "R-4", "충청남도 천안시");
+
+        // when
+        Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(
+                new BidSearchCondition("지역검색", "경기도", null, null, null, null, null, BidSortType.LATEST),
+                PageRequest.of(0, 2));
+
+        // then
+        assertThat(page.getContent()).hasSize(2);
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getTotalPages()).isEqualTo(2);
+    }
+
+    /** 다른 테스트가 남긴 공고와 섞이지 않게 제목에 "지역검색"을 붙이고 키워드로 함께 거른다. 인자는 (번호, 지역) 쌍 */
+    private void persistRegionBids(String... idAndRegion) {
+        for (int i = 0; i < idAndRegion.length; i += 2) {
+            entityManager.persist(BidNotice.create(new BidNoticeCreateCommand(
+                    "REGION-" + idAndRegion[i] + "-" + System.nanoTime(), "G2B", "지역검색 " + idAndRegion[i], "국토교통부",
+                    50_000_000L, idAndRegion[i + 1], "일반경쟁", "일반계약", null, null,
+                    LocalDateTime.now(), null, LocalDateTime.now().plusDays(10), null, null, null, 0, false)));
+        }
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private Page<BidNoticeSummaryResponse> searchRegion(String region) {
+        return bidNoticeRepository.search(
+                new BidSearchCondition("지역검색", region, null, null, null, null, null, BidSortType.LATEST),
+                PageRequest.of(0, 20));
+    }
+
     private BidNotice createBid(String externalNoticeId) {
         return createBid(externalNoticeId, LocalDateTime.now());
     }
