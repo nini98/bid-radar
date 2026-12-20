@@ -147,7 +147,7 @@ Repository는 개별 영속성 작업만 수행하고, 트랜잭션 조합 책�
 - 이벤트 타입은 사건마다 별도 클래스로 정의한다. 스프링은 이벤트 객체의 타입으로 리스너를 매칭하므로, 같은 타입을 여러 사건에 재사용하면 의도치 않은 리스너까지 호출된다.
 - 비동기 메서드 자신이 여러 건의 쓰기를 수행한다면 §3-1 기준대로 명시적 `@Transactional`을 별도로 붙인다 — 그러지 않으면 각 쓰기가 개별 커밋되어 중간 실패 시 일부만 저장될 수 있다.
 
-참고 구현: `BidNoticeProcessor.process()`(이벤트 발행) → `BidNoticeCollectedEvent` → `BidMatchEventListener.handle()`(`@Async` + `@TransactionalEventListener(phase = AFTER_COMMIT)`).
+참고 구현: `CompanyProfileService`(이벤트 발행) → `MatchRecalculationRequestedEvent` → `CompanyProfileMatchEventListener.handle()`(`@TransactionalEventListener(phase = AFTER_COMMIT)` + 스레드풀 직접 제출. `@Async` 대신 직접 제출하는 이유는 큐 포화 거부를 잡기 위해서다).
 
 ---
 

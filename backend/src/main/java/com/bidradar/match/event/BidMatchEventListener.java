@@ -1,98 +1,89 @@
 package com.bidradar.match.event;
 
 import com.bidradar.bid.domain.BidNotice;
-import com.bidradar.bid.event.BidNoticeCollectedEvent;
+import com.bidradar.bid.event.BidNoticesCollectedEvent;
 import com.bidradar.bid.repository.BidNoticeRepository;
 import com.bidradar.company.domain.Company;
 import com.bidradar.company.repository.CompanyRepository;
 import com.bidradar.match.service.MatchCalculationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.task.TaskExecutor;
-import org.springframework.core.task.TaskRejectedException;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.List;
 
+/**
+ * 수집이 한 날짜의 저장을 마치면 바뀐 공고를 모든 회사에 대해 다시 계산한다.
+ * 수집 스레드에서 차례로 돈다. 공고마다 스레드풀에 작업을 넣으면 대량 수집에서 대기열이 넘쳐
+ * 거부되므로(Issue #80) 스레드풀을 쓰지 않는다. 스레드풀은 회사 프로필 재계산이 쓴다.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class BidMatchEventListener {
 
+    /** 공고를 한 번에 읽는 개수. 하루치(약 1,600건)를 한 쿼리의 IN 목록으로 보내지 않게 나눈다 */
+    private static final int LOAD_CHUNK_SIZE = 500;
+
     private final BidNoticeRepository bidNoticeRepository;
     private final CompanyRepository companyRepository;
     private final MatchCalculationService matchCalculationService;
-    private final TaskExecutor matchTaskExecutor;
 
-    /**
-     * {@code @Async}는 스레드풀 제출을 프록시 뒤에서 대신 해줘, 큐 포화로 제출 자체가 거부되면
-     * 우리 코드가 그 실패를 잡을 방법이 없다(제출 거부 예외가 이 메서드 본문이 시작되기도 전에
-     * 프록시 계층에서 발생함). 여기서는 직접 제출해 거부를 감지하고, 회사 목록조차 순회하지
-     * 못한 이 공고의 전체 회사를 즉시 FAILED로 기록한다 (Issue #51).
-     */
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void handle(BidNoticeCollectedEvent event) {
+    /** 어떤 오류도 수집으로 넘기지 않는다. 수집의 저장 결과와 전날 수집 완료 판단은 재계산과 무관하다 */
+    @EventListener
+    public void handle(BidNoticesCollectedEvent event) {
         try {
-            matchTaskExecutor.execute(() -> process(event));
-        } catch (TaskRejectedException e) {
-            log.error("매칭 계산 작업 제출이 거부됨(스레드풀 포화): bidNoticeId={}", event.bidNoticeId(), e);
-            recordRejectionFailure(event.bidNoticeId(), e);
+            recalculate(event);
+        } catch (Exception e) {
+            log.error("적합도 재계산 중단: date={}, 공고={}건", event.date(), event.externalNoticeIds().size(), e);
         }
     }
 
-    private void process(BidNoticeCollectedEvent event) {
-        BidNotice bid = bidNoticeRepository.findById(event.bidNoticeId()).orElse(null);
-        if (bid == null) {
-            log.warn("매칭 계산 대상 공고를 찾을 수 없음: bidNoticeId={}", event.bidNoticeId());
+    private void recalculate(BidNoticesCollectedEvent event) {
+        List<String> noticeIds = event.externalNoticeIds().stream().distinct().toList();
+        if (noticeIds.isEmpty()) {
+            log.info("적합도 재계산: date={}, 공고=0건", event.date());
+            return;
+        }
+        List<Company> companies = companyRepository.findAll();
+        if (companies.isEmpty()) {
+            log.info("적합도 재계산 건너뜀(회사 없음): date={}, 공고={}건", event.date(), noticeIds.size());
             return;
         }
 
-        List<Company> companies = companyRepository.findAll();
-        for (Company company : companies) {
-            try {
-                matchCalculationService.calculateAndSave(bid, company);
-            } catch (Exception e) {
-                log.error("매칭 계산 실패: bidNoticeId={}, companyId={}", bid.getId(), company.getId(), e);
-                // 실패 기록 저장 자체가 또 실패해도 이 예외가 for문을 끊고 나머지 회사 처리를
-                // 막아버리면 안 되므로 별도로 잡는다 (Issue #40).
-                try {
-                    matchCalculationService.markFailed(bid, company, buildErrorMessage(e));
-                } catch (Exception saveException) {
-                    log.error("매칭 실패 상태 저장도 실패: bidNoticeId={}, companyId={}, 원본예외={}",
-                            bid.getId(), company.getId(), e.toString(), saveException);
+        long startedAt = System.currentTimeMillis();
+        int bidCount = 0;
+        int failedCount = 0;
+        for (int from = 0; from < noticeIds.size(); from += LOAD_CHUNK_SIZE) {
+            List<String> chunk = noticeIds.subList(from, Math.min(from + LOAD_CHUNK_SIZE, noticeIds.size()));
+            for (BidNotice bid : bidNoticeRepository.findByExternalNoticeIdIn(chunk)) {
+                // 취소된 공고는 목록에 나오지 않으므로 다시 계산하지 않는다
+                if (bid.isCanceled()) continue;
+                bidCount++;
+                for (Company company : companies) {
+                    if (!calculate(bid, company)) failedCount++;
                 }
             }
         }
+        log.info("적합도 재계산 완료: date={}, 공고={}건, 회사={}곳, 실패={}건, 소요={}ms",
+                event.date(), bidCount, companies.size(), failedCount, System.currentTimeMillis() - startedAt);
     }
 
-    /**
-     * 이 메서드는 AFTER_COMMIT 콜백 스레드에서 동기 실행된다({@code process()}처럼 비동기 풀
-     * 스레드가 아님) — 여기서 던진 예외는 이 리스너를 호출한 원래 트랜잭션 스레드(공고 수집기
-     * 등)로 그대로 전파된다. 그래서 공고/회사 조회 자체가 실패하는 경우까지 전체를 try-catch로
-     * 감싸 흡수한다 (Codex 리뷰, Issue #51).
-     */
-    private void recordRejectionFailure(Long bidNoticeId, Exception rejection) {
+    /** 실패하면 그 조합만 FAILED로 기록하고 false. 실패 기록이 또 실패해도 다음 조합은 계속한다 (Issue #40) */
+    private boolean calculate(BidNotice bid, Company company) {
         try {
-            BidNotice bid = bidNoticeRepository.findById(bidNoticeId).orElse(null);
-            if (bid == null) {
-                log.warn("매칭 계산 대상 공고를 찾을 수 없음: bidNoticeId={}", bidNoticeId);
-                return;
-            }
-
-            List<Company> companies = companyRepository.findAll();
-            for (Company company : companies) {
-                try {
-                    // AFTER_COMMIT 콜백 스레드에서 직접 호출되므로 REQUIRES_NEW가 필요하다 (클래스 상단 Javadoc 참고).
-                    matchCalculationService.markFailedInNewTransaction(bid, company, buildErrorMessage(rejection));
-                } catch (Exception saveException) {
-                    log.error("제출 거부 실패 상태 저장도 실패: bidNoticeId={}, companyId={}",
-                            bid.getId(), company.getId(), saveException);
-                }
-            }
+            matchCalculationService.calculateAndSave(bid, company);
+            return true;
         } catch (Exception e) {
-            log.error("제출 거부 후처리 중 공고/회사 조회 실패: bidNoticeId={}", bidNoticeId, e);
+            log.error("매칭 계산 실패: bidNoticeId={}, companyId={}", bid.getId(), company.getId(), e);
+            try {
+                matchCalculationService.markFailed(bid, company, buildErrorMessage(e));
+            } catch (Exception saveException) {
+                log.error("매칭 실패 상태 저장도 실패: bidNoticeId={}, companyId={}, 원본예외={}",
+                        bid.getId(), company.getId(), e.toString(), saveException);
+            }
+            return false;
         }
     }
 

@@ -4,7 +4,6 @@ import com.bidradar.bid.domain.BidAttachment;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.bid.domain.BidStatus;
 import com.bidradar.bid.domain.LicenseRestrictions;
-import com.bidradar.bid.event.BidNoticeCollectedEvent;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.repository.BidAttachmentRepository;
 import com.bidradar.bid.repository.BidNoticeRepository;
@@ -22,8 +21,6 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -35,7 +32,6 @@ import static org.mockito.Mockito.when;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({BidNoticeProcessor.class, G2bNoticeMapper.class, JpaConfig.class, ClockConfig.class})
-@RecordApplicationEvents
 class BidNoticeProcessorTest extends IntegrationTestBase {
 
     @Autowired
@@ -46,9 +42,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
 
     @Autowired
     BidAttachmentRepository bidAttachmentRepository;
-
-    @Autowired
-    ApplicationEvents events;
 
     @Autowired
     TestEntityManager entityManager;
@@ -75,16 +68,16 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("공고를 신규 저장하면 BidNoticeCollectedEvent가 발행된다")
-    void 공고를_신규저장하면_이벤트가_발행된다() {
+    @DisplayName("공고를 신규 저장하면 SAVED라 수집이 다시 계산할 공고로 모은다")
+    void 공고를_신규저장하면_SAVED다() {
         // given
         G2bNoticeItem item = createItem("20250001");
 
         // when
-        processor.process(item, NoticeRestrictions.unknown());
+        ProcessResult result = processor.process(item, NoticeRestrictions.unknown());
 
         // then
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
+        assertThat(result).isEqualTo(ProcessResult.SAVED);
     }
 
     @Test
@@ -102,17 +95,17 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("중복 공고는 이벤트가 다시 발행되지 않는다")
-    void 중복_공고는_이벤트가_다시_발행되지_않는다() {
+    @DisplayName("중복 공고는 SKIPPED라 다시 계산하지 않는다")
+    void 중복_공고는_SKIPPED다() {
         // given
         G2bNoticeItem item = createItem("20250001");
         processor.process(item, NoticeRestrictions.unknown());
 
         // when
-        processor.process(item, NoticeRestrictions.unknown());
+        ProcessResult result = processor.process(item, NoticeRestrictions.unknown());
 
         // then
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
+        assertThat(result).isEqualTo(ProcessResult.SKIPPED);
     }
 
     @Test
@@ -142,8 +135,8 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("이미 있는 공고에 참가 가능 지역이 새로 들어오면 채우고 다시 계산하도록 이벤트를 발행한다")
-    void 기존_공고에_지역제한이_들어오면_갱신하고_이벤트를_발행한다() {
+    @DisplayName("이미 있는 공고에 참가 가능 지역이 새로 들어오면 채우고 UPDATED라 다시 계산한다")
+    void 기존_공고에_지역제한이_들어오면_갱신하고_재계산한다() {
         // given
         processor.process(createItem("20250001"), NoticeRestrictions.unknown());
 
@@ -153,7 +146,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         // then
         assertThat(result).isEqualTo(ProcessResult.UPDATED);
         assertThat(bidNoticeRepository.findByExternalNoticeId("20250001").orElseThrow().getRegionRestriction()).isEmpty();
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(2);
     }
 
     @Test
@@ -167,7 +159,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
 
         // then
         assertThat(result).isEqualTo(ProcessResult.SKIPPED);
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
     }
 
     @Test
@@ -229,12 +220,11 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
 
         // then
         assertThat(result).isEqualTo(ProcessResult.SKIPPED);
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
     }
 
     @Test
-    @DisplayName("지역 제한과 면허제한이 함께 바뀌어도 재계산 이벤트는 한 번만 발행한다")
-    void 둘_다_바뀌어도_이벤트는_한_번() {
+    @DisplayName("지역 제한과 면허제한이 함께 바뀌면 둘 다 갱신하고 UPDATED다")
+    void 둘_다_바뀌면_둘_다_갱신한다() {
         // given
         processor.process(createItem("20250001"), NoticeRestrictions.unknown());
 
@@ -246,7 +236,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         BidNotice notice = bidNoticeRepository.findByExternalNoticeId("20250001").orElseThrow();
         assertThat(notice.getRegionRestriction()).isEqualTo("부산광역시");
         assertThat(notice.getLicenseRestrictions()).isEqualTo(sampleLicenses());
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(2);
     }
 
     @Test
@@ -278,7 +267,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         assertThat(result).isEqualTo(ProcessResult.UPDATED);
         assertThat(bidNoticeRepository.findByExternalNoticeId("20250001").orElseThrow().getQualificationSummary())
                 .isEqualTo("토목공사");
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(2);
     }
 
     @Test
@@ -295,7 +283,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         assertThat(result).isEqualTo(ProcessResult.SKIPPED);
         assertThat(bidNoticeRepository.findByExternalNoticeId("20250001").orElseThrow().getQualificationSummary())
                 .isEqualTo("토목공사");
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
     }
 
     @Test
@@ -312,7 +299,7 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("처음 받은 행이 취소공고면 취소 상태로 저장하고 적합도를 계산하지 않는다")
+    @DisplayName("처음 받은 행이 취소공고면 취소 상태로 저장한다 (취소된 공고는 재계산에서 건너뛴다)")
     void 처음_받은_취소공고는_취소상태로_저장() {
         // when
         ProcessResult result = processor.process(revision("R1", "001", "취소공고", "[취소] 공고", "2025-06-20 18:00:00", null), region(""));
@@ -321,7 +308,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         BidNotice saved = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow();
         assertThat(result).isEqualTo(ProcessResult.SAVED);
         assertThat(saved.getStatus()).isEqualTo(BidStatus.CANCELED);
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).isEmpty();
     }
 
     @Test
@@ -329,7 +315,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
     void 더_큰_차수는_공고_내용을_바꾼다() {
         // given
         processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", null), region("서울특별시"));
-        events.clear();
 
         // when
         ProcessResult result = processor.process(
@@ -347,7 +332,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         assertThat(saved.getBudget()).isEqualTo(70_000_000L);
         assertThat(saved.getRegionRestriction()).isEqualTo("부산광역시");
         assertThat(saved.getPublishedAt()).isEqualTo(LocalDateTime.of(2025, 6, 17, 9, 0));
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
     }
 
     @Test
@@ -424,11 +408,10 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("더 큰 차수의 취소공고를 받으면 취소 상태가 되고 다시 계산하지 않는다")
+    @DisplayName("더 큰 차수의 취소공고를 받으면 취소 상태가 된다 (취소된 공고는 재계산에서 건너뛴다)")
     void 더_큰_차수의_취소공고는_취소() {
         // given
         processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", null), region(""));
-        events.clear();
 
         // when
         ProcessResult result = processor.process(revision("R1", "001", "취소공고", "[취소] 원래 공고", "2025-06-20 18:00:00", null), region(""));
@@ -437,7 +420,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         BidNotice saved = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow();
         assertThat(result).isEqualTo(ProcessResult.REVISED);
         assertThat(saved.getStatus()).isEqualTo(BidStatus.CANCELED);
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).isEmpty();
     }
 
     @Test
@@ -445,7 +427,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
     void 더_작은_차수는_아무것도_바꾸지_않는다() {
         // given
         processor.process(revision("R1", "001", "변경공고", "정정 공고", "2025-06-27 18:00:00", null), region(""));
-        events.clear();
 
         // when
         ProcessResult result = processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", null), region("서울특별시"));
@@ -455,7 +436,6 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         assertThat(result).isEqualTo(ProcessResult.SKIPPED);
         assertThat(saved.getTitle()).isEqualTo("정정 공고");
         assertThat(saved.getRegionRestriction()).isEmpty();
-        assertThat(events.stream(BidNoticeCollectedEvent.class)).isEmpty();
     }
 
     @Test
