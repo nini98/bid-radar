@@ -5,10 +5,12 @@ import com.bidradar.bid.infra.G2bApiClient;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.service.BidNoticeProcessor.ProcessResult;
 import com.bidradar.code.service.CodeService;
+import com.bidradar.config.G2bProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -27,8 +29,15 @@ public class BidCollectorService {
     private final BidNoticeProcessor processor;
     private final G2bNoticeMapper g2bNoticeMapper;
     private final CodeService codeService;
+    private final G2bProperties properties;
 
-    public void collect(LocalDate date) {
+    /**
+     * 그날 공고를 수집한다. 공고 목록을 받지 못하면 예외를 던진다.
+     *
+     * @return 참가가능지역과 면허제한까지 모두 받고 모든 공고를 저장했으면 true. false면 저장하지 못한 공고나
+     *         "정보 없음"으로 남은 항목이 있으므로, 같은 날짜를 다시 수집해야 채워진다
+     */
+    public boolean collect(LocalDate date) {
         List<G2bNoticeItem> items = new ArrayList<>();
         items.addAll(g2bApiClient.fetchConstructionNotices(date));
         items.addAll(g2bApiClient.fetchServiceNotices(date));
@@ -36,9 +45,9 @@ public class BidCollectorService {
 
         // 목록을 받은 뒤에 조회한다. 참가 제한 정보는 공고와 함께 등록되므로, 목록에 있는 공고의 정보는 이미 조회된다.
         // 둘은 따로 받는다. 한쪽이 실패해도 다른 쪽은 저장된다
-        Map<String, Map<Integer, String>> regionRestrictions = fetchOrNull("참가가능지역", date,
+        Map<String, Map<Integer, String>> regionRestrictions = fetchWithRetry("참가가능지역", date,
                 () -> g2bNoticeMapper.toRegionRestrictions(g2bApiClient.fetchRegionRestrictions(date)));
-        Map<String, Map<Integer, LicenseRestrictions>> licenseRestrictions = fetchOrNull("면허제한", date,
+        Map<String, Map<Integer, LicenseRestrictions>> licenseRestrictions = fetchWithRetry("면허제한", date,
                 () -> g2bNoticeMapper.toLicenseRestrictions(g2bApiClient.fetchLicenseLimits(date)));
         registerLicenseCodes(licenseRestrictions);
         Map<String, Integer> latestOrders = latestOrders(items);
@@ -63,6 +72,7 @@ public class BidCollectorService {
                 date, counts.getOrDefault(ProcessResult.SAVED, 0), counts.getOrDefault(ProcessResult.UPDATED, 0),
                 counts.getOrDefault(ProcessResult.SKIPPED, 0), failed,
                 regionRestrictions != null ? "성공" : "실패", licenseRestrictions != null ? "성공" : "실패");
+        return regionRestrictions != null && licenseRestrictions != null && failed == 0;
     }
 
     /**
@@ -82,13 +92,37 @@ public class BidCollectorService {
         }
     }
 
-    /** 받지 못하면 null. 그날 공고는 모두 그 항목이 "정보 없음(채점 제외)"이 된다 */
-    private static <T> T fetchOrNull(String label, LocalDate date, Supplier<T> fetch) {
+    /**
+     * 정해진 횟수까지 다시 시도하고, 끝내 받지 못하면 null. 나라장터가 페이지 사이에 같은 행을 다시 주는 실패는
+     * 매번 생기지 않아서 다시 받으면 대개 회복된다. null이면 이번 수집의 그 항목은 "정보 없음(채점 제외)"이 된다
+     */
+    private <T> T fetchWithRetry(String label, LocalDate date, Supplier<T> fetch) {
+        int maxAttempts = Math.max(1, properties.getRestrictionMaxAttempts());
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return fetch.get();
+            } catch (Exception e) {
+                if (attempt >= maxAttempts) {
+                    log.warn("G2B {} 수집 실패, 이번 수집의 {}은 비워 둔다: date={}, 시도={}, reason={}",
+                            label, label, date, attempt, e.getMessage());
+                    return null;
+                }
+                log.info("G2B {} 수집 실패, 다시 시도한다: date={}, 시도={}/{}, reason={}",
+                        label, date, attempt, maxAttempts, e.getMessage());
+                if (!sleep(properties.getRestrictionRetryDelay())) return null;
+            }
+        }
+    }
+
+    /** 기다리는 중 인터럽트되면 false (종료 중이므로 더 시도하지 않는다) */
+    private static boolean sleep(Duration delay) {
+        if (delay.isZero() || delay.isNegative()) return true;
         try {
-            return fetch.get();
-        } catch (Exception e) {
-            log.warn("G2B {} 수집 실패, 이번 수집의 {}은 비워 둔다: date={}, reason={}", label, label, date, e.getMessage());
-            return null;
+            Thread.sleep(delay);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

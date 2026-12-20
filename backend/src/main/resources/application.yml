@@ -41,8 +41,12 @@ app:
   g2b:
     base-url: https://apis.data.go.kr/1230000/ad/BidPublicInfoService/
     service-key: ${G2B_SERVICE_KEY:}  # URL 인코딩 키(Encoding)를 사용
-    page-size: 100
-    cron: "0 0 7 * * *"
+    page-size: 999  # 100행일 때 페이지 사이 중복 행이 잦았고(3회 중 1회), 999행은 8회 모두 없었다
+    cron: "0 0 * * * *"  # 매시 정각 오늘 공고 수집, 그날 첫 실행에는 전날도 다시 수집
+    connect-timeout: 5s
+    read-timeout: 30s  # 999행 응답 실측 최대 3.4초
+    restriction-max-attempts: 3
+    restriction-retry-delay: 3s
   attachment:
     storage-root: ${ATTACHMENT_STORAGE_ROOT:/var/lib/bid-radar/attachments}
     max-file-size: 50MB
