@@ -31,7 +31,7 @@ function job(jobId: number, status: AnalysisJobStatus, documents: AnalysisDocume
   };
 }
 
-function result(jobId: number): BidAnalysisResult {
+function result(jobId: number, sourceFiles: AnalysisSourceFile[] = []): BidAnalysisResult {
   return {
     jobId,
     analyzedAt: '2026-12-19T06:01:00Z',
@@ -40,8 +40,12 @@ function result(jobId: number): BidAnalysisResult {
     requiredDocuments: [],
     risks: [],
     checklist: [],
-    sourceFiles: [],
+    sourceFiles,
   };
+}
+
+function sourceFile(attachmentId: number, superseded: boolean): AnalysisSourceFile {
+  return { attachmentId, fileName: `첨부${attachmentId}.pdf`, superseded };
 }
 
 function detail(overrides: Partial<AnalysisDetail> = {}): AnalysisDetail {
@@ -134,6 +138,47 @@ describe('getAnalysisView - 파일별 안내', () => {
   });
 });
 
+describe('getAnalysisView - 변경공고 안내', () => {
+  const previousFiles = [sourceFile(1, true), sourceFile(2, true)];
+
+  it('결과를 만든 첨부가 이전 차수가 됐으면 다시 분석 안내를 보여준다', () => {
+    const view = getAnalysisView(detail({ latestJob: job(1, 'COMPLETED'), result: result(1, previousFiles) }));
+    expect(view.revisionNotice).toBe('REANALYZE');
+  });
+
+  it('바뀐 첨부 중 분석할 파일이 없으면 분석할 파일이 없다고 안내한다', () => {
+    const view = getAnalysisView(
+      detail({ analyzable: false, latestJob: job(1, 'COMPLETED'), result: result(1, previousFiles) }),
+    );
+    expect(view.revisionNotice).toBe('NOT_ANALYZABLE');
+    expect(view.button).toBeNull();
+  });
+
+  it('이전 차수 첨부가 하나라도 있으면 안내한다', () => {
+    const files = [sourceFile(1, false), sourceFile(2, true)];
+    const view = getAnalysisView(detail({ latestJob: job(1, 'COMPLETED'), result: result(1, files) }));
+    expect(view.revisionNotice).toBe('REANALYZE');
+  });
+
+  it('출처 첨부가 모두 현재 차수면 안내하지 않는다', () => {
+    const files = [sourceFile(1, false)];
+    const view = getAnalysisView(detail({ latestJob: job(1, 'COMPLETED'), result: result(1, files) }));
+    expect(view.revisionNotice).toBeNull();
+  });
+
+  it('결과가 없으면 안내하지 않는다', () => {
+    expect(getAnalysisView(detail()).revisionNotice).toBeNull();
+    expect(getAnalysisView(detail({ latestJob: job(1, 'FAILED') })).revisionNotice).toBeNull();
+  });
+
+  it('다시 분석하는 중이거나 실패해 이전 결과를 보여줄 때도 안내를 유지한다', () => {
+    const analyzing = getAnalysisView(detail({ latestJob: job(2, 'ANALYZING'), result: result(1, previousFiles) }));
+    const failed = getAnalysisView(detail({ latestJob: job(2, 'FAILED'), result: result(1, previousFiles) }));
+    expect(analyzing.revisionNotice).toBe('REANALYZE');
+    expect(failed.revisionNotice).toBe('REANALYZE');
+  });
+});
+
 describe('shouldPollAnalysis', () => {
   it.each<AnalysisJobStatus>(['PENDING', 'ANALYZING'])('%s면 상태를 다시 확인한다', (status) => {
     expect(shouldPollAnalysis(detail({ latestJob: job(1, status) }))).toBe(true);
@@ -151,8 +196,8 @@ describe('shouldPollAnalysis', () => {
 
 describe('resolveSourceFileNames', () => {
   const sourceFiles: AnalysisSourceFile[] = [
-    { attachmentId: 10, fileName: '공고서.pdf' },
-    { attachmentId: 11, fileName: '제안요청서.hwp' },
+    { attachmentId: 10, fileName: '공고서.pdf', superseded: false },
+    { attachmentId: 11, fileName: '제안요청서.hwp', superseded: false },
   ];
 
   it('출처 번호를 순서대로 파일 이름으로 바꾼다', () => {

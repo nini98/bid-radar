@@ -32,6 +32,8 @@ export interface AnalysisItem {
 export interface AnalysisSourceFile {
   attachmentId: number;
   fileName: string;
+  /** 분석한 뒤 변경공고로 바뀌어 이전 차수가 된 첨부인지 */
+  superseded: boolean;
 }
 
 export interface BidAnalysisResult {

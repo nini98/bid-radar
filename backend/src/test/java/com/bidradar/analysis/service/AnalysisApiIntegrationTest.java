@@ -220,12 +220,13 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
                 .containsExactly(new AnalysisItemResponse("중소기업", List.of(rfp)));
         assertThat(response.result().checklist()).isEmpty();
         assertThat(response.result().sourceFiles())
-                .extracting(AnalysisSourceFileResponse::attachmentId, AnalysisSourceFileResponse::fileName)
-                .containsExactly(tuple(rfp, "제안요청서.pdf"), tuple(notice, "공고문.pdf"));
+                .extracting(AnalysisSourceFileResponse::attachmentId, AnalysisSourceFileResponse::fileName,
+                        AnalysisSourceFileResponse::superseded)
+                .containsExactly(tuple(rfp, "제안요청서.pdf", false), tuple(notice, "공고문.pdf", false));
     }
 
     @Test
-    @DisplayName("변경공고 뒤 다시 분석이 실패해도 이전 결과의 출처 파일은 이전 차수 첨부로 보인다")
+    @DisplayName("변경공고 뒤 다시 분석이 실패해도 이전 결과의 출처 파일이 이전 차수 첨부로 표시되어 보인다")
     void 변경공고_뒤_재분석이_실패해도_이전_결과의_출처가_보인다() {
         // given
         Long oldRfp = attachment("제안요청서.pdf");
@@ -243,8 +244,33 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
         assertThat(response.latestJob().documents())
                 .extracting(AnalysisDocumentResponse::attachmentId).containsExactly(newRfp);
         assertThat(response.result().sourceFiles())
-                .extracting(AnalysisSourceFileResponse::attachmentId, AnalysisSourceFileResponse::fileName)
-                .containsExactly(tuple(oldRfp, "제안요청서.pdf"));
+                .extracting(AnalysisSourceFileResponse::attachmentId, AnalysisSourceFileResponse::fileName,
+                        AnalysisSourceFileResponse::superseded)
+                .containsExactly(tuple(oldRfp, "제안요청서.pdf", true));
+    }
+
+    @Test
+    @DisplayName("변경공고 뒤 바뀐 첨부로 다시 분석해 성공하면 새 결과의 출처 파일은 이전 차수가 아니다")
+    void 변경공고_뒤_재분석에_성공하면_출처가_현재_차수다() {
+        // given
+        Long oldRfp = attachment("제안요청서.pdf");
+        Long previousJobId = finishedJob("COMPLETED", null, oldRfp);
+        successDocument(previousJobId, oldRfp, false);
+        bidAnalysis(previousJobId, "이전 요약", "[]");
+        jdbcTemplate.update("UPDATE bid_attachments SET superseded = TRUE WHERE id = ?", oldRfp);
+        Long newRfp = attachment("제안요청서_변경.pdf");
+        Long newJobId = finishedJob("COMPLETED", null, newRfp);
+        successDocument(newJobId, newRfp, false);
+        bidAnalysis(newJobId, "새 요약", "[]");
+
+        // when
+        AnalysisDetailResponse response = analysisQueryService.get(noticeId);
+
+        // then
+        assertThat(response.result().jobId()).isEqualTo(newJobId);
+        assertThat(response.result().sourceFiles())
+                .extracting(AnalysisSourceFileResponse::attachmentId, AnalysisSourceFileResponse::superseded)
+                .containsExactly(tuple(newRfp, false));
     }
 
     @Test

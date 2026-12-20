@@ -69,7 +69,8 @@ public class AnalysisMapper {
         List<AnalysisSourceFileResponse> sourceFiles = sources.stream()
                 .map(source -> attachments.get(source.getId().getBidAttachmentId()))
                 .filter(Objects::nonNull)
-                .map(attachment -> new AnalysisSourceFileResponse(attachment.getId(), attachment.getFileName()))
+                .map(attachment -> new AnalysisSourceFileResponse(
+                        attachment.getId(), attachment.getFileName(), attachment.isSuperseded()))
                 .toList();
         return new BidAnalysisResponse(
                 analysis.getAnalysisJob().getId(),
