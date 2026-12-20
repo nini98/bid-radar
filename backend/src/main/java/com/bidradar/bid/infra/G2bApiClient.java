@@ -1,5 +1,6 @@
 package com.bidradar.bid.infra;
 
+import com.bidradar.bid.infra.dto.G2bLicenseLimitItem;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
 import com.bidradar.config.G2bProperties;
@@ -18,6 +19,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 @Slf4j
 @Component
@@ -27,6 +29,7 @@ public class G2bApiClient {
     private static final String SERVICE = "getBidPblancListInfoServc";
     private static final String GOODS = "getBidPblancListInfoThng";
     private static final String REGION_RESTRICTION = "getBidPblancListInfoPrtcptPsblRgn";
+    private static final String LICENSE_LIMIT = "getBidPblancListInfoLicenseLimit";
     private static final DateTimeFormatter DATE_PARAM_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final RestClient restClient;
@@ -52,41 +55,55 @@ public class G2bApiClient {
     }
 
     /**
-     * 그날 등록된 참가가능지역을 모두 받는다. 제한이 있는 공고만 행이 오므로, 일부 페이지만 받은 결과를 쓰면
-     * 제한 있는 공고를 "제한 없음"으로 잘못 판정한다. 그래서 한 페이지라도 실패하거나, 중복을 뺀 행이 전체 건수보다
-     * 적으면 G2bApiException을 던진다. 나라장터는 페이지 사이에 같은 행을 다시 주고 다른 행을 빠뜨릴 때가 있다
-     * (2026-12-19 실측: 행 수는 전체 건수와 같았는데 공고 13건의 지역이 빠짐).
+     * 그날 등록된 참가가능지역을 모두 받는다. 제한이 있는 공고만 행이 오므로, 일부만 받은 결과를 쓰면
+     * 제한 있는 공고를 "제한 없음"으로 잘못 판정한다. 실패 기준은 {@link #fetchAllStrict}.
      */
     public List<G2bRegionRestrictionItem> fetchRegionRestrictions(LocalDate date) {
-        List<G2bRegionRestrictionItem> all = new ArrayList<>();
+        return fetchAllStrict(REGION_RESTRICTION, "참가가능지역", date, new TypeReference<>() {},
+                row -> row.bidNtceNo() + "|" + row.bidNtceOrd() + "|" + row.lmtSno());
+    }
+
+    /** 그날 등록된 면허제한을 모두 받는다. 참가가능지역과 같은 이유로 일부만 받으면 실패로 본다 */
+    public List<G2bLicenseLimitItem> fetchLicenseLimits(LocalDate date) {
+        return fetchAllStrict(LICENSE_LIMIT, "면허제한", date, new TypeReference<>() {},
+                row -> row.bidNtceNo() + "|" + row.bidNtceOrd() + "|" + row.lmtGrpNo() + "|" + row.lmtSno());
+    }
+
+    /**
+     * 모든 페이지를 받는다. 한 페이지라도 실패하거나(HTTP 오류, 파싱 실패, resultCode != 00, 전체 건수 누락),
+     * 전체 건수 전에 빈 페이지가 오거나, 중복을 뺀 행이 전체 건수보다 적으면 G2bApiException을 던진다.
+     * 나라장터는 페이지 사이에 같은 행을 다시 주고 다른 행을 빠뜨릴 때가 있다
+     * (2026-12-19 실측: 행 수는 전체 건수와 같았는데 공고 13건의 지역이 빠짐).
+     */
+    private <T> List<T> fetchAllStrict(String operation, String label, LocalDate date,
+                                       TypeReference<List<T>> type, Function<T, String> rowKey) {
+        List<T> all = new ArrayList<>();
         int pageNo = 1;
         int totalCount;
 
         while (true) {
-            JsonNode body = fetchBodyStrict(REGION_RESTRICTION, date, pageNo);
-            totalCount = requireTotalCount(body, date, pageNo);
+            JsonNode body = fetchBodyStrict(operation, date, pageNo);
+            totalCount = requireTotalCount(body, label, date, pageNo);
             JsonNode itemsNode = body.path("items");
-            List<G2bRegionRestrictionItem> items = itemsNode.isArray()
-                    ? objectMapper.convertValue(itemsNode, new TypeReference<>() {})
-                    : List.of();
+            List<T> items = itemsNode.isArray() ? objectMapper.convertValue(itemsNode, type) : List.of();
             all.addAll(items);
             if (all.size() >= totalCount) break;
             if (items.isEmpty()) {
-                throw new G2bApiException("참가가능지역 응답이 중간에 끊김: date=" + date + ", 받은 행=" + all.size() + ", 전체=" + totalCount);
+                throw new G2bApiException(label + " 응답이 중간에 끊김: date=" + date + ", 받은 행=" + all.size() + ", 전체=" + totalCount);
             }
             pageNo++;
         }
 
-        Map<String, G2bRegionRestrictionItem> distinct = new LinkedHashMap<>();
-        for (G2bRegionRestrictionItem row : all) {
-            distinct.putIfAbsent(row.bidNtceNo() + "|" + row.bidNtceOrd() + "|" + row.lmtSno(), row);
+        Map<String, T> distinct = new LinkedHashMap<>();
+        for (T row : all) {
+            distinct.putIfAbsent(rowKey.apply(row), row);
         }
         if (distinct.size() < totalCount) {
-            throw new G2bApiException("참가가능지역 응답에 중복 행이 있어 일부가 빠짐: date=" + date
+            throw new G2bApiException(label + " 응답에 중복 행이 있어 일부가 빠짐: date=" + date
                     + ", 받은 행=" + all.size() + ", 중복 제외=" + distinct.size() + ", 전체=" + totalCount);
         }
 
-        log.debug("G2B {} 수집 완료: {}건 ({})", REGION_RESTRICTION, distinct.size(), date);
+        log.debug("G2B {} 수집 완료: {}건 ({})", operation, distinct.size(), date);
         return new ArrayList<>(distinct.values());
     }
 
@@ -94,7 +111,7 @@ public class G2bApiClient {
      * 전체 건수를 확인할 수 없으면 실패로 본다. 0으로 읽으면 일부만 받은 결과를 성공으로 처리해
      * 제한 있는 공고를 "제한 없음"으로 저장하게 된다. 명시적인 0만 행이 없는 날로 인정한다.
      */
-    private static int requireTotalCount(JsonNode body, LocalDate date, int pageNo) {
+    private static int requireTotalCount(JsonNode body, String label, LocalDate date, int pageNo) {
         JsonNode node = body.path("totalCount");
         if (node.isIntegralNumber() && node.asInt() >= 0) {
             return node.asInt();
@@ -102,7 +119,7 @@ public class G2bApiClient {
         if (node.isTextual() && node.asText().trim().matches("\\d+")) {
             return Integer.parseInt(node.asText().trim());
         }
-        throw new G2bApiException("참가가능지역 응답에 전체 건수가 없음: date=" + date + ", page=" + pageNo);
+        throw new G2bApiException(label + " 응답에 전체 건수가 없음: date=" + date + ", page=" + pageNo);
     }
 
     private JsonNode fetchBodyStrict(String operation, LocalDate date, int pageNo) {

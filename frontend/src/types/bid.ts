@@ -42,6 +42,26 @@ export interface BidAttachment {
   isAnalyzed: boolean;
 }
 
+export interface LicenseIndustry {
+  code: string | null;
+  name: string;
+}
+
+export interface RestrictedLicense {
+  code: string | null;
+  name: string;
+  /** 면허 대신 인정하는 업종 */
+  permittedIndustries: LicenseIndustry[];
+  /** 주력분야 제한. 바깥 목록은 "또는", 안쪽 목록은 "모두 필요" */
+  mainFields: string[][];
+}
+
+/** 면허제한 그룹. 그룹끼리는 "또는", 그룹 안의 면허는 "모두 필요" */
+export interface LicenseGroup {
+  groupNo: number;
+  licenses: RestrictedLicense[];
+}
+
 export interface BidNoticeDetail {
   id: number;
   externalNoticeId: string;
@@ -53,6 +73,8 @@ export interface BidNoticeDetail {
   contractType: string | null;
   industryRestriction: string | null;
   regionRestriction: string | null;
+  /** null은 정보를 받지 못함, 빈 목록은 제한 없음 */
+  licenseRestrictions: LicenseGroup[] | null;
   qualificationSummary: string | null;
   noticeUrl: string | null;
   publishedAt: string | null;

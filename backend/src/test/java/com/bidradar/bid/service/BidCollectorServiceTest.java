@@ -1,7 +1,9 @@
 package com.bidradar.bid.service;
 
+import com.bidradar.bid.domain.LicenseRestrictions;
 import com.bidradar.bid.infra.G2bApiClient;
 import com.bidradar.bid.infra.G2bApiException;
+import com.bidradar.bid.infra.dto.G2bLicenseLimitItem;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
 import com.bidradar.bid.service.BidNoticeProcessor.ProcessResult;
@@ -15,8 +17,6 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -53,8 +53,8 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
-        verify(processor).process(restricted, "부산광역시");
-        verify(processor).process(unrestricted, "");
+        verify(processor).process(restricted, new NoticeRestrictions("부산광역시", LicenseRestrictions.none()));
+        verify(processor).process(unrestricted, new NoticeRestrictions("", LicenseRestrictions.none()));
     }
 
     @Test
@@ -67,8 +67,8 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
-        verify(processor).process(eq(restricted), isNull());
-        verify(processor).process(eq(unrestricted), isNull());
+        verify(processor).process(restricted, new NoticeRestrictions(null, LicenseRestrictions.none()));
+        verify(processor).process(unrestricted, new NoticeRestrictions(null, LicenseRestrictions.none()));
     }
 
     @Test
@@ -99,7 +99,7 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
-        verify(processor).process(reissued, "");
+        verify(processor).process(reissued, new NoticeRestrictions("", LicenseRestrictions.none()));
     }
 
     @Test
@@ -117,8 +117,59 @@ class BidCollectorServiceTest {
         service.collect(DATE);
 
         // then
-        verify(processor).process(latest, "경상남도");
-        verify(processor).process(previous, "경상남도");
+        verify(processor).process(latest, new NoticeRestrictions("경상남도", LicenseRestrictions.none()));
+        verify(processor).process(previous, new NoticeRestrictions("경상남도", LicenseRestrictions.none()));
+    }
+
+    @Test
+    @DisplayName("면허제한을 받으면 공고 목록의 최신 차수 기준으로 넘기고, 행이 없는 공고는 제한 없음으로 넘긴다")
+    void 면허제한을_받으면_공고별로_넘긴다() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenReturn(List.of(
+                new G2bLicenseLimitItem("R1", "000", "1", "1", "소프트웨어사업자(컴퓨터관련서비스사업)/1468", "", "")));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        LicenseRestrictions expected = new LicenseRestrictions(List.of(new LicenseRestrictions.Group(1, List.of(
+                new LicenseRestrictions.License("1468", "소프트웨어사업자(컴퓨터관련서비스사업)", List.of(), List.of())))));
+        verify(processor).process(restricted, new NoticeRestrictions("", expected));
+        verify(processor).process(unrestricted, new NoticeRestrictions("", LicenseRestrictions.none()));
+    }
+
+    @Test
+    @DisplayName("면허제한 조회만 실패하면 면허제한은 받지 못함(null)으로, 참가가능지역은 그대로 넘긴다")
+    void 면허제한만_실패하면_지역은_그대로() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of(
+                new G2bRegionRestrictionItem("R1", "000", "1", "부산광역시")));
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenThrow(new G2bApiException("오류"));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(processor).process(restricted, new NoticeRestrictions("부산광역시", null));
+        verify(processor).process(unrestricted, new NoticeRestrictions("", null));
+    }
+
+    @Test
+    @DisplayName("공고 목록의 최신 차수에 면허제한 행이 없으면 이전 차수의 제한이 남지 않고 제한 없음으로 넘긴다")
+    void 최신_차수에서_면허제한이_풀리면_제한_없음() {
+        // given
+        G2bNoticeItem reissued = item("R3", "001");
+        when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of(reissued));
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenReturn(List.of(
+                new G2bLicenseLimitItem("R3", "000", "1", "1", "전기공사업/0037", "", "")));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(processor).process(reissued, new NoticeRestrictions("", LicenseRestrictions.none()));
     }
 
     private static G2bNoticeItem item(String bidNtceNo, String bidNtceOrd) {

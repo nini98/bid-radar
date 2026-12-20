@@ -16,6 +16,7 @@ public record BidNoticeDetailResponse(
         String contractType,
         String industryRestriction,
         String regionRestriction,
+        List<LicenseGroupResponse> licenseRestrictions,
         String qualificationSummary,
         String noticeUrl,
         LocalDateTime publishedAt,

@@ -2,6 +2,8 @@ package com.bidradar.bid.service;
 
 import com.bidradar.bid.domain.BidAttachment;
 import com.bidradar.bid.domain.BidNotice;
+import com.bidradar.bid.domain.LicenseRestrictions;
+import com.bidradar.bid.infra.dto.G2bLicenseLimitItem;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
 import com.bidradar.common.region.RegionNames;
@@ -16,10 +18,14 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -27,6 +33,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class G2bNoticeMapper {
 
+    private static final Pattern BRACKETED = Pattern.compile("\\[([^\\[\\]]*)]");
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter DT_SHORT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -97,6 +104,79 @@ public class G2bNoticeMapper {
             result.put(noticeNo, joined);
         });
         return result;
+    }
+
+    /**
+     * 면허제한 행을 공고번호 → 차수 → 면허제한으로 모은다. 그룹은 제한그룹번호 순, 그룹 안의 면허는 제한순번 순이다.
+     * 어느 차수를 쓸지는 참가가능지역과 같이 공고 목록의 최신 차수로 정한다.
+     */
+    public Map<String, Map<Integer, LicenseRestrictions>> toLicenseRestrictions(List<G2bLicenseLimitItem> rows) {
+        Map<String, Map<Integer, List<G2bLicenseLimitItem>>> grouped = rows.stream()
+                .filter(row -> row.bidNtceNo() != null && row.lcnsLmtNm() != null && !row.lcnsLmtNm().isBlank())
+                .collect(Collectors.groupingBy(G2bLicenseLimitItem::bidNtceNo,
+                        Collectors.groupingBy(row -> parseOrder(row.bidNtceOrd()))));
+
+        Map<String, Map<Integer, LicenseRestrictions>> result = new HashMap<>();
+        grouped.forEach((noticeNo, byOrder) -> {
+            Map<Integer, LicenseRestrictions> restrictions = new HashMap<>();
+            byOrder.forEach((ord, orderRows) -> restrictions.put(ord, toLicenseRestrictionsOfOrder(orderRows)));
+            result.put(noticeNo, restrictions);
+        });
+        return result;
+    }
+
+    private static LicenseRestrictions toLicenseRestrictionsOfOrder(List<G2bLicenseLimitItem> rows) {
+        Map<Integer, List<G2bLicenseLimitItem>> byGroup = rows.stream()
+                .collect(Collectors.groupingBy(row -> parseOrder(row.lmtGrpNo()), TreeMap::new, Collectors.toList()));
+
+        List<LicenseRestrictions.Group> groups = new ArrayList<>();
+        byGroup.forEach((groupNo, groupRows) -> groups.add(new LicenseRestrictions.Group(groupNo, groupRows.stream()
+                .sorted(Comparator.comparingInt(row -> parseOrder(row.lmtSno())))
+                .map(G2bNoticeMapper::toLicense)
+                .distinct()
+                .toList())));
+        return new LicenseRestrictions(groups);
+    }
+
+    private static LicenseRestrictions.License toLicense(G2bLicenseLimitItem row) {
+        LicenseRestrictions.Industry license = parseNameCode(row.lcnsLmtNm());
+        List<LicenseRestrictions.Industry> permitted = bracketed(row.permsnIndstrytyList()).stream()
+                .map(G2bNoticeMapper::parseNameCode)
+                .toList();
+        return new LicenseRestrictions.License(license.code(), license.name(), permitted,
+                parseMainFields(row.indstrytyMfrcFldList()));
+    }
+
+    /** "이름/코드"를 나눈다. 이름에 "/"가 있을 수 있어 마지막 "/"를 기준으로 한다 */
+    private static LicenseRestrictions.Industry parseNameCode(String value) {
+        String trimmed = value.trim();
+        int slash = trimmed.lastIndexOf('/');
+        if (slash < 0) return new LicenseRestrictions.Industry(null, trimmed);
+        String code = trimmed.substring(slash + 1).trim();
+        return new LicenseRestrictions.Industry(code.isEmpty() ? null : code, trimmed.substring(0, slash).trim());
+    }
+
+    /** "[1^포장공사^토공사],[2^조경공사]" → [[포장공사, 토공사], [조경공사]]. 맨 앞은 주력분야 그룹 순번이라 뺀다 */
+    private static List<List<String>> parseMainFields(String value) {
+        return bracketed(value).stream()
+                .map(entry -> Arrays.stream(entry.split("\\^"))
+                        .skip(1)
+                        .map(String::trim)
+                        .filter(field -> !field.isEmpty())
+                        .toList())
+                .filter(fields -> !fields.isEmpty())
+                .toList();
+    }
+
+    private static List<String> bracketed(String value) {
+        if (value == null || value.isBlank()) return List.of();
+        List<String> entries = new ArrayList<>();
+        Matcher matcher = BRACKETED.matcher(value);
+        while (matcher.find()) {
+            String entry = matcher.group(1).trim();
+            if (!entry.isEmpty()) entries.add(entry);
+        }
+        return entries;
     }
 
     /** 차수·순번 문자열("000", "1")을 숫자로 바꾼다. 비어 있거나 숫자가 아니면 0 */

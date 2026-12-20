@@ -1,3 +1,4 @@
+import { formatLicenseRestriction, licenseRestrictionDetail } from '../../lib/license';
 import { formatRegionRestriction } from '../../lib/region';
 import type { BidNoticeDetail } from '../../types/bid';
 import { formatBudget } from '../../lib/format';
@@ -36,6 +37,12 @@ export default function BidDetailInfoSection({ bid }: Props) {
           <dt className="text-gray-400">지역 제한</dt>
           <dd className="text-gray-800" title={bid.regionRestriction || undefined}>
             {formatRegionRestriction(bid.regionRestriction)}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-gray-400">업종 제한</dt>
+          <dd className="text-gray-800" title={licenseRestrictionDetail(bid.licenseRestrictions)}>
+            {formatLicenseRestriction(bid.licenseRestrictions, bid.industryRestriction)}
           </dd>
         </div>
       </dl>
