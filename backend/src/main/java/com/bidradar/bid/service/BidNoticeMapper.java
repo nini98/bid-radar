@@ -6,13 +6,14 @@ import com.bidradar.bid.dto.response.BidAttachmentResponse;
 import com.bidradar.bid.dto.response.BidNoticeDetailResponse;
 import com.bidradar.bid.dto.response.LicenseGroupResponse;
 import com.bidradar.bid.dto.response.MatchResultResponse;
+import com.bidradar.bid.dto.response.RuleScoreResponse;
 import com.bidradar.match.domain.BidMatchResult;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 import java.util.List;
 
-@Mapper(componentModel = "spring", imports = LicenseGroupResponse.class)
+@Mapper(componentModel = "spring", imports = {LicenseGroupResponse.class, RuleScoreResponse.class})
 public interface BidNoticeMapper {
 
     @Mapping(source = "downloaded", target = "isDownloaded")
@@ -20,6 +21,7 @@ public interface BidNoticeMapper {
     BidAttachmentResponse toAttachmentResponse(BidAttachment attachment);
 
     @Mapping(source = "grade.displayText", target = "displayText")
+    @Mapping(target = "ruleScores", expression = "java(RuleScoreResponse.listFrom(matchResult.getMatchedKeywords()))")
     MatchResultResponse toMatchResultResponse(BidMatchResult matchResult);
 
     @Mapping(source = "notice.id", target = "id")

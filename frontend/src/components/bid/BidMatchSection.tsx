@@ -1,17 +1,11 @@
 import { Link } from 'react-router-dom';
 import type { MatchResult } from '../../types/bid';
 import MatchBadge from './MatchBadge';
+import { getMatchBreakdown } from '../../lib/matchBreakdown';
 
 interface Props {
   matchResult: MatchResult | null;
 }
-
-const BREAKDOWN_LABELS: { key: keyof MatchResult; label: string }[] = [
-  { key: 'scoreTech', label: '기술 적합도' },
-  { key: 'scoreBusiness', label: '사업 분야' },
-  { key: 'scoreBudget', label: '예산 범위' },
-  { key: 'scoreRegion', label: '지역' },
-];
 
 export default function BidMatchSection({ matchResult }: Props) {
   if (!matchResult) {
@@ -45,6 +39,8 @@ export default function BidMatchSection({ matchResult }: Props) {
     );
   }
 
+  const breakdown = getMatchBreakdown(matchResult.ruleScores ?? [], matchResult.totalScore);
+
   return (
     <section className="bg-white rounded-lg border border-gray-100 p-5">
       <div className="flex items-center justify-between mb-3">
@@ -52,22 +48,26 @@ export default function BidMatchSection({ matchResult }: Props) {
         <MatchBadge matchResult={matchResult} />
       </div>
 
-      <ul className="grid grid-cols-2 gap-y-2 text-sm mb-3">
-        {BREAKDOWN_LABELS.map(({ key, label }) => {
-          const value = matchResult[key];
-          return (
-            <li key={key} className="flex justify-between pr-4">
-              <span className="text-gray-400">{label}</span>
-              <span className="text-gray-800">{typeof value === 'number' ? `${value}점` : '-'}</span>
+      {breakdown ? (
+        <ul className="text-sm divide-y divide-gray-50">
+          {breakdown.rows.map((row) => (
+            <li key={row.ruleName} className="flex justify-between gap-4 py-2">
+              <div className="min-w-0">
+                <p className="text-gray-700">{row.label}</p>
+                {row.reason && <p className="text-xs text-gray-400 mt-0.5 break-words">{row.reason}</p>}
+              </div>
+              <span className={`shrink-0 ${row.excluded ? 'text-gray-400' : 'text-gray-800'}`}>{row.scoreText}</span>
             </li>
-          );
-        })}
-      </ul>
-
-      {matchResult.scoreReason && (
-        <div className="pt-3 border-t border-gray-100">
+          ))}
+          <li className="flex justify-between gap-4 pt-3 font-medium">
+            <span className="text-gray-900">합계</span>
+            <span className="text-gray-900">{breakdown.totalText}</span>
+          </li>
+        </ul>
+      ) : (
+        matchResult.scoreReason && (
           <p className="text-sm text-gray-700 whitespace-pre-line">{matchResult.scoreReason}</p>
-        </div>
+        )
       )}
     </section>
   );

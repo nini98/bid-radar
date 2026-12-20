@@ -10,6 +10,14 @@ export interface MatchResultSummary {
   displayText: string | null;
 }
 
+/** 적합도 채점 항목 하나. maxScore가 0이면 정보를 받지 못해 채점에서 빠진 항목이다 */
+export interface RuleScore {
+  ruleName: string;
+  score: number;
+  maxScore: number;
+  reason: string | null;
+}
+
 export interface MatchResult extends MatchResultSummary {
   scoreTech: number | null;
   scoreBusiness: number | null;
@@ -17,6 +25,8 @@ export interface MatchResult extends MatchResultSummary {
   scoreRegion: number | null;
   matchedKeywords: string | null;
   scoreReason: string | null;
+  /** 채점 항목별 결과 (계산 순서). 계산 실패이거나 읽을 수 없으면 빈 목록 */
+  ruleScores: RuleScore[];
 }
 
 export interface BidNoticeSummary {

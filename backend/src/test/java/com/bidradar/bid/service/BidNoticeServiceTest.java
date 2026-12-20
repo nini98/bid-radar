@@ -4,6 +4,7 @@ import com.bidradar.auth.domain.User;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.bid.dto.query.BidNoticeSearchCondition;
 import com.bidradar.bid.dto.response.BidNoticeDetailResponse;
+import com.bidradar.bid.dto.response.RuleScoreResponse;
 import com.bidradar.bid.repository.BidAttachmentRepository;
 import com.bidradar.bid.repository.BidNoticeRepository;
 import com.bidradar.bid.repository.BidSearchCondition;
@@ -162,5 +163,68 @@ class BidNoticeServiceTest {
         assertThat(result.matchResult().status()).isEqualTo(BidMatchResultStatus.FAILED);
         assertThat(result.matchResult().totalScore()).isNull();
         assertThat(result.matchResult().grade()).isNull();
+        assertThat(result.matchResult().ruleScores()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("저장된 규칙별 결과가 계산 순서대로 항목 목록에 담기고, 채점 제외 항목은 만점 0으로 남는다")
+    void 규칙별_결과가_항목_목록으로_담긴다() {
+        // given
+        String matchedKeywords = """
+                [{"score": 0, "reason": "보유 기술 태그와 일치하는 내용 없음", "matched": [], "maxScore": 20, "ruleName": "techTagMatch"},
+                 {"score": 10, "reason": "업종 제한 없음", "matched": [], "maxScore": 10, "ruleName": "industryRestriction"},
+                 {"score": 0, "reason": "참가 가능 지역 정보를 받지 못함", "matched": [], "maxScore": 0, "ruleName": "regionRestriction"}]
+                """;
+        Long bidId = givenMatchResult(matchedKeywords);
+
+        // when
+        BidNoticeDetailResponse result = service.getDetail(bidId, userId);
+
+        // then
+        assertThat(result.matchResult().ruleScores()).containsExactly(
+                new RuleScoreResponse("techTagMatch", 0, 20, "보유 기술 태그와 일치하는 내용 없음"),
+                new RuleScoreResponse("industryRestriction", 10, 10, "업종 제한 없음"),
+                new RuleScoreResponse("regionRestriction", 0, 0, "참가 가능 지역 정보를 받지 못함"));
+        assertThat(result.matchResult().matchedKeywords()).isEqualTo(matchedKeywords);
+    }
+
+    @Test
+    @DisplayName("규칙별 결과를 읽을 수 없으면 항목 목록이 비고 상세 조회는 계속된다")
+    void 규칙별_결과를_읽을_수_없으면_빈_목록이다() {
+        // given
+        Long bidId = givenMatchResult("{깨진 형식");
+
+        // when
+        BidNoticeDetailResponse result = service.getDetail(bidId, userId);
+
+        // then
+        assertThat(result.matchResult().ruleScores()).isEmpty();
+        assertThat(result.matchResult().totalScore()).isEqualByComparingTo("60.00");
+    }
+
+    @Test
+    @DisplayName("규칙별 결과가 없으면 항목 목록이 빈다")
+    void 규칙별_결과가_없으면_빈_목록이다() {
+        // given
+        Long bidId = givenMatchResult(null);
+
+        // when
+        BidNoticeDetailResponse result = service.getDetail(bidId, userId);
+
+        // then
+        assertThat(result.matchResult().ruleScores()).isEmpty();
+    }
+
+    private Long givenMatchResult(String matchedKeywords) {
+        Long bidId = 1L;
+        ReflectionTestUtils.setField(company, "id", 10L);
+        BidMatchResult matchResult = BidMatchResult.create(
+                notice, company, new BigDecimal("60.00"), MatchGrade.RECOMMENDED,
+                null, null, null, null, matchedKeywords, "사유", LocalDateTime.now());
+        given(bidNoticeRepository.findById(bidId)).willReturn(Optional.of(notice));
+        given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)).willReturn(List.of());
+        given(companyRepository.findByUserId(userId)).willReturn(Optional.of(company));
+        given(bidMatchResultRepository.findByBidNoticeIdAndCompanyId(bidId, 10L)).willReturn(Optional.of(matchResult));
+        return bidId;
     }
 }
