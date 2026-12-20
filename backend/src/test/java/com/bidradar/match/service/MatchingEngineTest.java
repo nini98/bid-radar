@@ -210,6 +210,6 @@ class MatchingEngineTest {
     }
 
     private CompanyProfileContext profile() {
-        return new CompanyProfileContext(Set.of(), Set.of(), List.of(), null, null, null, List.of(), List.of());
+        return new CompanyProfileContext(Set.of(), Set.of(), List.of(), null, null, null, List.of(), List.of(), Set.of());
     }
 }

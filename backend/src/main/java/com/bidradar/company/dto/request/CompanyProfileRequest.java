@@ -21,6 +21,7 @@ public record CompanyProfileRequest(
         List<Long> techTagIds,
         List<Long> businessAreaIds,
         List<@NotBlank String> certificates,
+        List<@NotBlank String> licenseCodes,
         @Valid List<ProjectExperienceRequest> projectExperiences,
         @Valid BidPreferenceRequest bidPreference,
         String managerName,

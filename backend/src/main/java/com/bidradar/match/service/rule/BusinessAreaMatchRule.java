@@ -17,7 +17,7 @@ public class BusinessAreaMatchRule implements ScoreRule {
     public ScoreResult calculate(BidNotice bid, Company company, CompanyProfileContext profile) {
         String searchText = buildSearchText(bid);
         List<String> matched = profile.businessAreaNames().stream()
-                .filter(searchText::contains)
+                .filter(keyword -> KeywordMatcher.contains(searchText, keyword))
                 .sorted()
                 .toList();
 

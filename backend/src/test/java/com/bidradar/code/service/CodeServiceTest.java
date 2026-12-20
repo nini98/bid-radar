@@ -4,6 +4,7 @@ import com.bidradar.code.domain.BusinessArea;
 import com.bidradar.code.domain.TechTag;
 import com.bidradar.code.dto.response.CodeResponse;
 import com.bidradar.code.repository.BusinessAreaRepository;
+import com.bidradar.code.repository.LicenseCodeRepository;
 import com.bidradar.code.repository.TechTagRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,13 +31,16 @@ class CodeServiceTest {
     @Mock
     BusinessAreaRepository businessAreaRepository;
 
+    @Mock
+    LicenseCodeRepository licenseCodeRepository;
+
     final CodeMapper codeMapper = new CodeMapperImpl();
 
     CodeService codeService;
 
     @BeforeEach
     void setUp() {
-        codeService = new CodeService(techTagRepository, businessAreaRepository, codeMapper);
+        codeService = new CodeService(techTagRepository, businessAreaRepository, licenseCodeRepository, codeMapper);
     }
 
     @Test

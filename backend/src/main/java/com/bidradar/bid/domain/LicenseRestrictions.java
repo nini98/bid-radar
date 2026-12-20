@@ -3,7 +3,9 @@ package com.bidradar.bid.domain;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -37,6 +39,26 @@ public record LicenseRestrictions(List<Group> groups) {
                 .collect(Collectors.joining(" 또는 "));
         int rest = groups.size() - SUMMARY_GROUP_LIMIT;
         return rest > 0 ? shown + " 외 " + rest + "개" : shown;
+    }
+
+    /** 제한 면허와 허용 업종의 코드별 이름. 회사가 고를 수 있는 면허 후보에 추가할 때 쓴다 */
+    public Map<String, String> namesByCode() {
+        Map<String, String> names = new LinkedHashMap<>();
+        for (Group group : groups) {
+            for (License license : group.licenses()) {
+                putIfPresent(names, license.code(), license.name());
+                for (Industry industry : license.permittedIndustries()) {
+                    putIfPresent(names, industry.code(), industry.name());
+                }
+            }
+        }
+        return names;
+    }
+
+    private static void putIfPresent(Map<String, String> names, String code, String name) {
+        if (code != null && !code.isBlank() && name != null && !name.isBlank()) {
+            names.putIfAbsent(code, name);
+        }
     }
 
     /** 제한그룹. 안의 면허는 모두 필요하다 */

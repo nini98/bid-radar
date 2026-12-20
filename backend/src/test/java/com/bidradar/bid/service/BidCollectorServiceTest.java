@@ -7,6 +7,7 @@ import com.bidradar.bid.infra.dto.G2bLicenseLimitItem;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
 import com.bidradar.bid.infra.dto.G2bRegionRestrictionItem;
 import com.bidradar.bid.service.BidNoticeProcessor.ProcessResult;
+import com.bidradar.code.service.CodeService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,11 +16,14 @@ import org.mockito.InOrder;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class BidCollectorServiceTest {
@@ -28,8 +32,9 @@ class BidCollectorServiceTest {
 
     private final G2bApiClient g2bApiClient = mock(G2bApiClient.class);
     private final BidNoticeProcessor processor = mock(BidNoticeProcessor.class);
+    private final CodeService codeService = mock(CodeService.class);
     private final BidCollectorService service =
-            new BidCollectorService(g2bApiClient, processor, new G2bNoticeMapper(new ObjectMapper()));
+            new BidCollectorService(g2bApiClient, processor, new G2bNoticeMapper(new ObjectMapper()), codeService);
 
     private final G2bNoticeItem restricted = item("R1", "000");
     private final G2bNoticeItem unrestricted = item("R2", "000");
@@ -170,6 +175,55 @@ class BidCollectorServiceTest {
 
         // then
         verify(processor).process(reissued, new NoticeRestrictions("", LicenseRestrictions.none()));
+    }
+
+    @Test
+    @DisplayName("받은 면허와 허용 업종을 회사가 고를 면허 후보에 추가한다")
+    void 받은_면허와_허용업종을_후보에_추가한다() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenReturn(List.of(
+                new G2bLicenseLimitItem("R1", "000", "1", "1", "조경식재ㆍ시설물공사업/4993",
+                        "[지반조성ㆍ포장공사업/4989]", ""),
+                new G2bLicenseLimitItem("R2", "000", "1", "1", "전기공사업/0037", "", "")));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(codeService).registerLicenseCodes(Map.of(
+                "4993", "조경식재ㆍ시설물공사업", "4989", "지반조성ㆍ포장공사업", "0037", "전기공사업"));
+    }
+
+    @Test
+    @DisplayName("면허제한 조회에 실패하면 면허 후보를 건드리지 않는다")
+    void 면허제한_조회_실패면_후보를_건드리지_않는다() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenThrow(new G2bApiException("오류"));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verifyNoInteractions(codeService);
+    }
+
+    @Test
+    @DisplayName("면허 후보 추가가 실패해도 공고는 평소대로 처리한다")
+    void 후보_추가가_실패해도_공고는_처리한다() {
+        // given
+        when(g2bApiClient.fetchRegionRestrictions(DATE)).thenReturn(List.of());
+        when(g2bApiClient.fetchLicenseLimits(DATE)).thenReturn(List.of(
+                new G2bLicenseLimitItem("R1", "000", "1", "1", "전기공사업/0037", "", "")));
+        when(codeService.registerLicenseCodes(any())).thenThrow(new RuntimeException("DB 오류"));
+
+        // when
+        service.collect(DATE);
+
+        // then
+        verify(processor).process(eq(restricted), any());
+        verify(processor).process(eq(unrestricted), any());
     }
 
     private static G2bNoticeItem item(String bidNtceNo, String bidNtceOrd) {

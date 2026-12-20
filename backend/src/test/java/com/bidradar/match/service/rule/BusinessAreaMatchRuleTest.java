@@ -44,6 +44,20 @@ class BusinessAreaMatchRuleTest {
         assertThat(result.score()).isEqualTo(0);
     }
 
+    @Test
+    @DisplayName("영문 사업 분야는 다른 단어의 일부에 일치하지 않는다")
+    void 영문_사업분야는_다른_단어의_일부에_불일치() {
+        // given
+        BidNotice bid = bidNotice("AIDT 교육자료 개발", null);
+        CompanyProfileContext profile = profile(Set.of("AI"));
+
+        // when
+        ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
+
+        // then
+        assertThat(result.score()).isZero();
+    }
+
     private BidNotice bidNotice(String title, String qualificationSummary) {
         return BidNotice.create(new BidNoticeCreateCommand(
                 "EXT-1", "G2B", title, null, null, null, null, null, null, null,
@@ -51,6 +65,6 @@ class BusinessAreaMatchRuleTest {
     }
 
     private CompanyProfileContext profile(Set<String> businessAreaNames) {
-        return new CompanyProfileContext(Set.of(), businessAreaNames, List.of(), null, null, null, List.of(), List.of());
+        return new CompanyProfileContext(Set.of(), businessAreaNames, List.of(), null, null, null, List.of(), List.of(), Set.of());
     }
 }

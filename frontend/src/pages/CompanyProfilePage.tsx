@@ -6,12 +6,13 @@ import { useCodes } from '../hooks/useCodes';
 import TechTagSelect from '../components/company/TechTagSelect';
 import BusinessAreaSelect from '../components/company/BusinessAreaSelect';
 import CertificateList from '../components/company/CertificateList';
+import LicenseSelect from '../components/company/LicenseSelect';
 import ProjectExperienceList from '../components/company/ProjectExperienceList';
 import BidPreferenceForm from '../components/company/BidPreferenceForm';
 import MatchStatusButton from '../components/company/MatchStatusButton';
 import Toast from '../components/common/Toast';
 import { regionOptions } from '../lib/region';
-import type { CodeItem } from '../types/code';
+import type { CodeItem, LicenseCode } from '../types/code';
 import type { BidPreference, CompanyProfile, CompanyProfileRequest, ProjectExperience } from '../types/company';
 
 const EMPTY_BID_PREFERENCE: BidPreference = {
@@ -39,6 +40,7 @@ interface FormState {
   techTagIds: number[];
   businessAreaIds: number[];
   certificates: string[];
+  licenses: LicenseCode[];
   projectExperiences: ProjectExperience[];
   bidPreference: BidPreference;
 }
@@ -61,6 +63,7 @@ function buildFormState(profile: CompanyProfile | null | undefined): FormState {
       techTagIds: [],
       businessAreaIds: [],
       certificates: [],
+      licenses: [],
       projectExperiences: [],
       bidPreference: EMPTY_BID_PREFERENCE,
     };
@@ -81,6 +84,7 @@ function buildFormState(profile: CompanyProfile | null | undefined): FormState {
     techTagIds: profile.techTags.map((t) => t.id),
     businessAreaIds: profile.businessAreas.map((b) => b.id),
     certificates: profile.certificates,
+    licenses: profile.licenses ?? [],
     projectExperiences: profile.projectExperiences,
     bidPreference: profile.bidPreference ?? EMPTY_BID_PREFERENCE,
   };
@@ -163,6 +167,7 @@ function CompanyProfileForm({ profile, techTags, businessAreas }: CompanyProfile
       techTagIds: form.techTagIds,
       businessAreaIds: form.businessAreaIds,
       certificates: form.certificates,
+      licenseCodes: form.licenses.map((license) => license.code),
       projectExperiences: form.projectExperiences,
       bidPreference: form.bidPreference,
       managerName: form.managerName || null,
@@ -238,6 +243,10 @@ function CompanyProfileForm({ profile, techTags, businessAreas }: CompanyProfile
             selectedIds={form.businessAreaIds}
             onChange={(ids) => setForm({ ...form, businessAreaIds: ids })}
           />
+        </section>
+
+        <section className="bg-white border border-gray-100 rounded-lg p-4">
+          <LicenseSelect selected={form.licenses} onChange={(next) => setForm({ ...form, licenses: next })} />
         </section>
 
         <section className="bg-white border border-gray-100 rounded-lg p-4">

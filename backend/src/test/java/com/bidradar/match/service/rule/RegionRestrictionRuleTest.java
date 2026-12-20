@@ -17,7 +17,7 @@ class RegionRestrictionRuleTest {
 
     private final RegionRestrictionRule rule = new RegionRestrictionRule();
     private final CompanyProfileContext profile =
-            new CompanyProfileContext(Set.of(), Set.of(), List.of(), null, null, null, List.of(), List.of());
+            new CompanyProfileContext(Set.of(), Set.of(), List.of(), null, null, null, List.of(), List.of(), Set.of());
 
     @Test
     @DisplayName("지역 제한 정보를 받지 못했으면(null) 채점에서 제외된다")

@@ -5,6 +5,7 @@ import com.bidradar.company.domain.Company;
 import com.bidradar.company.domain.CompanyBidPreference;
 import com.bidradar.company.repository.CompanyBidPreferenceRepository;
 import com.bidradar.company.repository.CompanyBusinessAreaRepository;
+import com.bidradar.company.repository.CompanyLicenseRepository;
 import com.bidradar.company.repository.CompanyTechTagRepository;
 import com.bidradar.match.domain.BidMatchResult;
 import com.bidradar.match.repository.BidMatchResultRepository;
@@ -23,6 +24,7 @@ public class MatchCalculationService {
     private final CompanyTechTagRepository companyTechTagRepository;
     private final CompanyBusinessAreaRepository companyBusinessAreaRepository;
     private final CompanyBidPreferenceRepository companyBidPreferenceRepository;
+    private final CompanyLicenseRepository companyLicenseRepository;
     private final BidMatchResultRepository bidMatchResultRepository;
     private final MatchingEngine matchingEngine;
 
@@ -92,6 +94,9 @@ public class MatchCalculationService {
         Set<String> businessAreaNames = companyBusinessAreaRepository.findByCompanyId(company.getId()).stream()
                 .map(companyBusinessArea -> companyBusinessArea.getBusinessArea().getName())
                 .collect(Collectors.toSet());
+        Set<String> licenseCodes = companyLicenseRepository.findByCompanyIdOrderByIdAsc(company.getId()).stream()
+                .map(companyLicense -> companyLicense.getLicenseCode().getCode())
+                .collect(Collectors.toSet());
         CompanyBidPreference preference = companyBidPreferenceRepository.findByCompanyId(company.getId()).orElse(null);
 
         return new CompanyProfileContext(
@@ -102,7 +107,8 @@ public class MatchCalculationService {
                 preference == null ? null : preference.getBudgetMax(),
                 preference == null ? null : preference.getDeadlineMinDays(),
                 preference == null ? null : preference.getPreferredBidTypes(),
-                preference == null ? null : preference.getPreferredContractTypes()
+                preference == null ? null : preference.getPreferredContractTypes(),
+                licenseCodes
         );
     }
 }

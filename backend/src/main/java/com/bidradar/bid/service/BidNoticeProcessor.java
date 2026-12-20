@@ -26,15 +26,17 @@ public class BidNoticeProcessor {
     private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * 새 공고면 저장하고, 이미 있는 공고면 참가 제한 정보(지역, 면허)만 채우거나 갱신한다.
-     * 어느 쪽이든 적합도에 반영해야 하면 BidNoticeCollectedEvent를 한 번 발행해 다시 계산하게 한다.
+     * 새 공고면 저장하고, 이미 있는 공고면 참가 제한 정보(지역, 면허)를 채우거나 갱신하고 비어 있는 분류명을 채운다.
+     * 하나라도 적합도에 반영해야 하면 BidNoticeCollectedEvent를 한 번 발행해 다시 계산하게 한다.
      */
     @Transactional
     public ProcessResult process(G2bNoticeItem item, NoticeRestrictions restrictions) {
         Optional<BidNotice> existing = bidNoticeRepository.findByExternalNoticeId(item.bidNtceNo());
         if (existing.isPresent()) {
             BidNotice notice = existing.get();
-            if (!applyRestrictions(notice, restrictions)) return ProcessResult.SKIPPED;
+            boolean restrictionsChanged = applyRestrictions(notice, restrictions);
+            boolean summaryFilled = notice.fillQualificationSummary(g2bNoticeMapper.toCommand(item).qualificationSummary());
+            if (!restrictionsChanged && !summaryFilled) return ProcessResult.SKIPPED;
             eventPublisher.publishEvent(new BidNoticeCollectedEvent(notice.getId()));
             return ProcessResult.UPDATED;
         }
@@ -62,7 +64,7 @@ public class BidNoticeProcessor {
     public enum ProcessResult {
         /** 새 공고를 저장했다 */
         SAVED,
-        /** 이미 있는 공고의 참가 제한 정보(지역, 면허)를 갱신했다 */
+        /** 이미 있는 공고의 참가 제한 정보(지역, 면허)를 갱신했거나 비어 있던 분류명을 채웠다 */
         UPDATED,
         /** 이미 있고 바뀐 것이 없다 */
         SKIPPED

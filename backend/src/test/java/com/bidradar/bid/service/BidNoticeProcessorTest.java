@@ -261,6 +261,40 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
                 .isEqualTo(sampleLicenses());
     }
 
+    @Test
+    @DisplayName("분류명이 비어 있는 기존 공고는 다시 수집할 때 분류명을 채우고 다시 계산한다")
+    void 비어_있는_분류명을_채우고_재계산한다() {
+        // given: 분류명 수집 전에 저장된 공고
+        processor.process(createItem("20250001"), NoticeRestrictions.unknown());
+
+        // when
+        ProcessResult result = processor.process(createItemWithClassification("20250001", "토목공사"),
+                NoticeRestrictions.unknown());
+
+        // then
+        assertThat(result).isEqualTo(ProcessResult.UPDATED);
+        assertThat(bidNoticeRepository.findByExternalNoticeId("20250001").orElseThrow().getQualificationSummary())
+                .isEqualTo("토목공사");
+        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("분류명이 이미 있으면 다른 값이 와도 바꾸지 않고 다시 계산하지 않는다")
+    void 이미_있는_분류명은_바꾸지_않는다() {
+        // given
+        processor.process(createItemWithClassification("20250001", "토목공사"), NoticeRestrictions.unknown());
+
+        // when
+        ProcessResult result = processor.process(createItemWithClassification("20250001", "건축공사"),
+                NoticeRestrictions.unknown());
+
+        // then
+        assertThat(result).isEqualTo(ProcessResult.SKIPPED);
+        assertThat(bidNoticeRepository.findByExternalNoticeId("20250001").orElseThrow().getQualificationSummary())
+                .isEqualTo("토목공사");
+        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
+    }
+
     private static NoticeRestrictions region(String region) {
         return new NoticeRestrictions(region, null);
     }
@@ -285,6 +319,20 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
                 null, null, null, null, null,
                 null, null, null, null, null,
                 null, null, null
+        );
+    }
+
+    private G2bNoticeItem createItemWithClassification(String bidNtceNo, String mainCnsttyNm) {
+        return new G2bNoticeItem(
+                bidNtceNo, "00", "테스트 공사 공고", "국토교통부",
+                "일반경쟁", "일반계약", "50000000", "서울특별시",
+                "2025-06-17 09:00:00", null, "2025-06-20 18:00:00", null,
+                "https://www.g2b.go.kr/test", "N", "공사", "2025-06-17 09:00:00",
+                null, null, null, null, null,
+                null, null, null, null, null,
+                null, null, null, null, null,
+                null, null, null, null, null,
+                mainCnsttyNm, null, null
         );
     }
 

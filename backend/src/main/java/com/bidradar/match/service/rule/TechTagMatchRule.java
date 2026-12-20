@@ -17,7 +17,7 @@ public class TechTagMatchRule implements ScoreRule {
     public ScoreResult calculate(BidNotice bid, Company company, CompanyProfileContext profile) {
         String searchText = buildSearchText(bid);
         List<String> matched = profile.techTagNames().stream()
-                .filter(searchText::contains)
+                .filter(keyword -> KeywordMatcher.contains(searchText, keyword))
                 .sorted()
                 .toList();
 
