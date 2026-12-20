@@ -37,7 +37,7 @@ public class AnalysisJobCreator {
         BidNotice notice = bidNoticeRepository.findById(bidNoticeId)
                 .orElseThrow(() -> new ApiException(ResultCode.NOT_FOUND));
         List<BidAttachment> targets = analysisTargetSelector.select(
-                bidAttachmentRepository.findByBidNoticeIdOrderById(bidNoticeId));
+                bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidNoticeId));
         if (targets.isEmpty()) {
             throw new ApiException(ResultCode.ANALYSIS_NO_TARGET);
         }

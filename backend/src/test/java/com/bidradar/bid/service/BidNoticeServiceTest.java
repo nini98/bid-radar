@@ -59,7 +59,7 @@ class BidNoticeServiceTest {
     private final Long userId = 1L;
     private final BidNotice notice = BidNotice.create(new BidNoticeCreateCommand(
             "EXT-1", "G2B", "테스트 공고", null, null, null, null, null, null, null,
-            null, null, null, null, null, null));
+            null, null, null, null, null, null, 0, false));
     private final Company company = Company.create(User.create("owner@bidradar.com", "hash", "홍길동"), "테스트 회사");
 
     private final BidNoticeSearchCondition condition = new BidNoticeSearchCondition(
@@ -104,7 +104,7 @@ class BidNoticeServiceTest {
         // given
         Long bidId = 1L;
         given(bidNoticeRepository.findById(bidId)).willReturn(Optional.of(notice));
-        given(bidAttachmentRepository.findByBidNoticeId(bidId)).willReturn(List.of());
+        given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)).willReturn(List.of());
         given(companyRepository.findByUserId(userId)).willReturn(Optional.empty());
 
         // when
@@ -125,7 +125,7 @@ class BidNoticeServiceTest {
                 notice, company, new BigDecimal("85.00"), MatchGrade.STRONG_REVIEW,
                 null, null, null, null, null, null);
         given(bidNoticeRepository.findById(bidId)).willReturn(Optional.of(notice));
-        given(bidAttachmentRepository.findByBidNoticeId(bidId)).willReturn(List.of());
+        given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)).willReturn(List.of());
         given(companyRepository.findByUserId(userId)).willReturn(Optional.of(company));
         given(bidMatchResultRepository.findByBidNoticeIdAndCompanyId(bidId, 10L)).willReturn(Optional.of(matchResult));
 
@@ -149,7 +149,7 @@ class BidNoticeServiceTest {
         ReflectionTestUtils.setField(company, "id", 10L);
         BidMatchResult failedResult = BidMatchResult.createFailed(notice, company, "RuntimeException: 계산 중 오류");
         given(bidNoticeRepository.findById(bidId)).willReturn(Optional.of(notice));
-        given(bidAttachmentRepository.findByBidNoticeId(bidId)).willReturn(List.of());
+        given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)).willReturn(List.of());
         given(companyRepository.findByUserId(userId)).willReturn(Optional.of(company));
         given(bidMatchResultRepository.findByBidNoticeIdAndCompanyId(bidId, 10L)).willReturn(Optional.of(failedResult));
 

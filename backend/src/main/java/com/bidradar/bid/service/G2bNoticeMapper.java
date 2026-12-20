@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class G2bNoticeMapper {
 
+    private static final String CANCELED_NOTICE_KIND = "취소공고";
     private static final Pattern BRACKETED = Pattern.compile("\\[([^\\[\\]]*)]");
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter DT_SHORT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -56,7 +57,9 @@ public class G2bNoticeMapper {
                 parseDateTime(item.bidClseDt()),
                 parseDateTime(item.opengDt()),
                 toJson(item),
-                resolveQualificationSummary(item)
+                resolveQualificationSummary(item),
+                parseOrder(item.bidNtceOrd()),
+                CANCELED_NOTICE_KIND.equals(item.ntceKindNm() == null ? null : item.ntceKindNm().trim())
         );
     }
 

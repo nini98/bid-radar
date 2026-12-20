@@ -1,6 +1,8 @@
 package com.bidradar.bid.service;
 
+import com.bidradar.bid.domain.BidAttachment;
 import com.bidradar.bid.domain.BidNotice;
+import com.bidradar.bid.domain.BidStatus;
 import com.bidradar.bid.domain.LicenseRestrictions;
 import com.bidradar.bid.event.BidNoticeCollectedEvent;
 import com.bidradar.bid.infra.dto.G2bNoticeItem;
@@ -23,6 +25,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -295,6 +298,159 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
         assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
     }
 
+    @Test
+    @DisplayName("처음 받은 행이 변경공고(001)여도 그 차수로 새로 저장한다")
+    void 처음_받은_변경공고는_그_차수로_저장() {
+        // when
+        ProcessResult result = processor.process(revision("R1", "001", "변경공고", "정정 공고", "2025-06-25 18:00:00", null), region(""));
+
+        // then
+        BidNotice saved = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow();
+        assertThat(result).isEqualTo(ProcessResult.SAVED);
+        assertThat(saved.getNoticeOrder()).isEqualTo(1);
+        assertThat(saved.getStatus()).isEqualTo(BidStatus.OPEN);
+    }
+
+    @Test
+    @DisplayName("처음 받은 행이 취소공고면 취소 상태로 저장하고 적합도를 계산하지 않는다")
+    void 처음_받은_취소공고는_취소상태로_저장() {
+        // when
+        ProcessResult result = processor.process(revision("R1", "001", "취소공고", "[취소] 공고", "2025-06-20 18:00:00", null), region(""));
+
+        // then
+        BidNotice saved = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow();
+        assertThat(result).isEqualTo(ProcessResult.SAVED);
+        assertThat(saved.getStatus()).isEqualTo(BidStatus.CANCELED);
+        assertThat(events.stream(BidNoticeCollectedEvent.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("더 큰 차수(변경공고)를 받으면 공고명·마감일·예산·참가 제한을 바꾸고 다시 계산한다. 공고일은 처음 값을 유지한다")
+    void 더_큰_차수는_공고_내용을_바꾼다() {
+        // given
+        processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", null), region("서울특별시"));
+        events.clear();
+
+        // when
+        ProcessResult result = processor.process(
+                revision("R1", "001", "변경공고", "정정 공고", "2025-06-27 18:00:00", null, "70000000", "2025-06-18 10:00:00"),
+                region("부산광역시"));
+
+        // then
+        entityManager.flush();
+        entityManager.clear();
+        BidNotice saved = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow();
+        assertThat(result).isEqualTo(ProcessResult.REVISED);
+        assertThat(saved.getNoticeOrder()).isEqualTo(1);
+        assertThat(saved.getTitle()).isEqualTo("정정 공고");
+        assertThat(saved.getBidDeadline()).isEqualTo(LocalDateTime.of(2025, 6, 27, 18, 0));
+        assertThat(saved.getBudget()).isEqualTo(70_000_000L);
+        assertThat(saved.getRegionRestriction()).isEqualTo("부산광역시");
+        assertThat(saved.getPublishedAt()).isEqualTo(LocalDateTime.of(2025, 6, 17, 9, 0));
+        assertThat(events.stream(BidNoticeCollectedEvent.class)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("더 큰 차수를 받으면 기존 첨부는 이전 차수로 돌리고 새 첨부를 저장한다. 현재 첨부에는 새 첨부만 남는다")
+    void 더_큰_차수는_첨부를_바꾼다() {
+        // given
+        processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", "공고문.pdf"), region(""));
+
+        // when
+        processor.process(revision("R1", "001", "변경공고", "정정 공고", "2025-06-20 18:00:00", "정정공고문.pdf"), region(""));
+
+        // then
+        entityManager.flush();
+        entityManager.clear();
+        Long id = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow().getId();
+        assertThat(bidAttachmentRepository.findByBidNoticeIdOrderById(id))
+                .extracting(BidAttachment::getFileName, BidAttachment::isSuperseded)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("공고문.pdf", true),
+                        org.assertj.core.groups.Tuple.tuple("정정공고문.pdf", false));
+        assertThat(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(id))
+                .extracting(BidAttachment::getFileName).containsExactly("정정공고문.pdf");
+    }
+
+    @Test
+    @DisplayName("첨부 없이 온 더 큰 차수(변경공고)는 기존 첨부를 그대로 둔다")
+    void 첨부_없는_변경공고는_기존_첨부_유지() {
+        // given
+        processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", "과업지시서.hwpx"), region(""));
+
+        // when
+        processor.process(revision("R1", "001", "변경공고", "원래 공고", "2025-06-27 18:00:00", null), region(""));
+
+        // then
+        entityManager.flush();
+        entityManager.clear();
+        Long id = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow().getId();
+        assertThat(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(id))
+                .extracting(BidAttachment::getFileName).containsExactly("과업지시서.hwpx");
+    }
+
+    @Test
+    @DisplayName("더 큰 차수의 취소공고를 받으면 취소 상태가 되고 다시 계산하지 않는다")
+    void 더_큰_차수의_취소공고는_취소() {
+        // given
+        processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", null), region(""));
+        events.clear();
+
+        // when
+        ProcessResult result = processor.process(revision("R1", "001", "취소공고", "[취소] 원래 공고", "2025-06-20 18:00:00", null), region(""));
+
+        // then
+        BidNotice saved = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow();
+        assertThat(result).isEqualTo(ProcessResult.REVISED);
+        assertThat(saved.getStatus()).isEqualTo(BidStatus.CANCELED);
+        assertThat(events.stream(BidNoticeCollectedEvent.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("저장된 것보다 작은 차수를 받으면 공고 내용도 참가 제한도 바꾸지 않는다 (지난 날짜 재수집)")
+    void 더_작은_차수는_아무것도_바꾸지_않는다() {
+        // given
+        processor.process(revision("R1", "001", "변경공고", "정정 공고", "2025-06-27 18:00:00", null), region(""));
+        events.clear();
+
+        // when
+        ProcessResult result = processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", null), region("서울특별시"));
+
+        // then
+        BidNotice saved = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow();
+        assertThat(result).isEqualTo(ProcessResult.SKIPPED);
+        assertThat(saved.getTitle()).isEqualTo("정정 공고");
+        assertThat(saved.getRegionRestriction()).isEmpty();
+        assertThat(events.stream(BidNoticeCollectedEvent.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("취소된 공고에 작은 차수가 와도 다시 진행 중이 되지 않는다")
+    void 취소된_공고는_작은_차수로_되살아나지_않는다() {
+        // given
+        processor.process(revision("R1", "001", "취소공고", "[취소] 공고", "2025-06-20 18:00:00", null), region(""));
+
+        // when
+        processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", null), region(""));
+
+        // then
+        assertThat(bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow().getStatus()).isEqualTo(BidStatus.CANCELED);
+    }
+
+    @Test
+    @DisplayName("더 큰 차수인데 참가 제한을 받지 못했으면 공고 내용만 바꾸고 기존 참가 제한은 남긴다")
+    void 더_큰_차수인데_제한_미수집이면_기존_제한_유지() {
+        // given
+        processor.process(revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", null), region("서울특별시"));
+
+        // when
+        processor.process(revision("R1", "001", "변경공고", "정정 공고", "2025-06-20 18:00:00", null), NoticeRestrictions.unknown());
+
+        // then
+        BidNotice saved = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow();
+        assertThat(saved.getTitle()).isEqualTo("정정 공고");
+        assertThat(saved.getRegionRestriction()).isEqualTo("서울특별시");
+    }
+
     private static NoticeRestrictions region(String region) {
         return new NoticeRestrictions(region, null);
     }
@@ -306,6 +462,27 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
                         List.of(List.of("포장공사"))))),
                 new LicenseRestrictions.Group(2, List.of(new LicenseRestrictions.License("1468", "소프트웨어사업자(컴퓨터관련서비스사업)",
                         List.of(), List.of())))));
+    }
+
+    private G2bNoticeItem revision(String bidNtceNo, String ord, String kind, String title, String bidClseDt, String fileName) {
+        return revision(bidNtceNo, ord, kind, title, bidClseDt, fileName, "50000000", "2025-06-17 09:00:00");
+    }
+
+    /** 차수·공고 종류·공고명·마감일·첨부·예산·공고일을 정한 행 */
+    private G2bNoticeItem revision(String bidNtceNo, String ord, String kind, String title, String bidClseDt,
+                                   String fileName, String budget, String bidNtceDt) {
+        String fileUrl = fileName == null ? null : "https://www.g2b.go.kr/" + ord + "/" + fileName;
+        return new G2bNoticeItem(
+                bidNtceNo, ord, title, "국토교통부",
+                "일반경쟁", "일반계약", budget, "서울특별시",
+                bidNtceDt, null, bidClseDt, null,
+                "https://www.g2b.go.kr/test", "N", kind, bidNtceDt,
+                fileUrl,
+                null, null, null, null, null, null, null, null, null,
+                fileName,
+                null, null, null, null, null, null, null, null, null,
+                null, null, null
+        );
     }
 
     private G2bNoticeItem createItem(String bidNtceNo) {

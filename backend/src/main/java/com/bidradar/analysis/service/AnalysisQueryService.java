@@ -41,8 +41,11 @@ public class AnalysisQueryService {
         if (!bidNoticeRepository.existsById(bidNoticeId)) {
             throw new ApiException(ResultCode.NOT_FOUND);
         }
+        // 이전 분석이 참조한 첨부를 찾으려면 이전 차수 첨부까지 읽어야 한다. 분석 가능 여부는 현재 차수 첨부만 본다
         List<BidAttachment> attachments = bidAttachmentRepository.findByBidNoticeIdOrderById(bidNoticeId);
-        boolean analyzable = !analysisTargetSelector.select(attachments).isEmpty();
+        boolean analyzable = !analysisTargetSelector.select(attachments.stream()
+                .filter(attachment -> !attachment.isSuperseded())
+                .toList()).isEmpty();
 
         AnalysisJobResponse latestJob = analysisJobRepository.findTopByBidNoticeIdOrderByIdDesc(bidNoticeId)
                 .map(job -> toJobResponse(job, attachments))

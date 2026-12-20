@@ -54,9 +54,15 @@ public class BidCollectorService {
 
         Map<ProcessResult, Integer> counts = new EnumMap<>(ProcessResult.class);
         int failed = 0;
+        int olderOrderRows = 0;
         for (G2bNoticeItem item : items) {
+            Integer order = latestOrders.get(item.bidNtceNo());
+            // 같은 날 여러 차수가 오면 최신 차수 행만 처리한다. 공고 내용과 참가 제한이 한 번에 최신 차수로 맞춰진다
+            if (G2bNoticeMapper.parseOrder(item.bidNtceOrd()) < order) {
+                olderOrderRows++;
+                continue;
+            }
             try {
-                Integer order = latestOrders.get(item.bidNtceNo());
                 NoticeRestrictions restrictions = new NoticeRestrictions(
                         restrictionOf(regionRestrictions, item, order, ""),
                         restrictionOf(licenseRestrictions, item, order, LicenseRestrictions.none()));
@@ -68,9 +74,10 @@ public class BidCollectorService {
             }
         }
 
-        log.info("G2B 공고 수집 완료: date={}, 신규저장={}, 기존공고갱신={}, 변화없음={}, 실패={}, 지역제한수집={}, 면허제한수집={}",
-                date, counts.getOrDefault(ProcessResult.SAVED, 0), counts.getOrDefault(ProcessResult.UPDATED, 0),
-                counts.getOrDefault(ProcessResult.SKIPPED, 0), failed,
+        log.info("G2B 공고 수집 완료: date={}, 신규저장={}, 차수변경={}, 기존공고갱신={}, 변화없음={}, 이전차수행={}, 실패={}, 지역제한수집={}, 면허제한수집={}",
+                date, counts.getOrDefault(ProcessResult.SAVED, 0), counts.getOrDefault(ProcessResult.REVISED, 0),
+                counts.getOrDefault(ProcessResult.UPDATED, 0), counts.getOrDefault(ProcessResult.SKIPPED, 0),
+                olderOrderRows, failed,
                 regionRestrictions != null ? "성공" : "실패", licenseRestrictions != null ? "성공" : "실패");
         return regionRestrictions != null && licenseRestrictions != null && failed == 0;
     }

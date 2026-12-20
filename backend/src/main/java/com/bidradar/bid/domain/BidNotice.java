@@ -84,6 +84,10 @@ public class BidNotice extends BaseEntity {
     @Column(name = "collected_at")
     private LocalDateTime collectedAt;
 
+    /** 저장된 내용의 공고 차수 (bidNtceOrd). 더 큰 차수를 받을 때만 공고 내용을 바꾼다 */
+    @Column(name = "notice_order", nullable = false)
+    private int noticeOrder;
+
     public static BidNotice create(String externalNoticeId, String source, String title, BidStatus status) {
         BidNotice notice = new BidNotice();
         notice.externalNoticeId = externalNoticeId;
@@ -99,7 +103,8 @@ public class BidNotice extends BaseEntity {
         notice.externalNoticeId = cmd.externalNoticeId();
         notice.source = cmd.source();
         notice.title = cmd.title();
-        notice.status = BidStatus.OPEN;
+        notice.status = cmd.canceled() ? BidStatus.CANCELED : BidStatus.OPEN;
+        notice.noticeOrder = cmd.noticeOrder();
         notice.agency = cmd.agency();
         notice.budget = cmd.budget();
         notice.region = cmd.region();
@@ -115,6 +120,45 @@ public class BidNotice extends BaseEntity {
         notice.rawData = cmd.rawData();
         notice.collectedAt = LocalDateTime.now();
         return notice;
+    }
+
+    /**
+     * 더 큰 차수(변경공고·취소공고)의 내용으로 바꾼다. 공고일은 처음 공고일을 유지해, 정정만 한 공고가
+     * 최신 공고처럼 보이지 않게 한다. 분류명은 새 값이 비어 있으면 기존 값을 둔다. 참가 제한은 따로 갱신한다.
+     * 상태는 최신 차수를 따른다 (취소공고면 취소, 아니면 진행 중).
+     *
+     * @throws IllegalArgumentException 저장된 차수보다 크지 않은 차수
+     */
+    public void revise(com.bidradar.bid.service.command.BidNoticeCreateCommand cmd) {
+        if (cmd.noticeOrder() <= this.noticeOrder) {
+            throw new IllegalArgumentException("저장된 차수보다 큰 차수만 반영한다: stored=" + this.noticeOrder
+                    + ", received=" + cmd.noticeOrder());
+        }
+        this.noticeOrder = cmd.noticeOrder();
+        this.title = cmd.title();
+        this.agency = cmd.agency();
+        this.budget = cmd.budget();
+        this.region = cmd.region();
+        this.bidType = cmd.bidType();
+        this.contractType = cmd.contractType();
+        this.industryRestriction = cmd.industryRestriction();
+        if (cmd.qualificationSummary() != null && !cmd.qualificationSummary().isBlank()) {
+            this.qualificationSummary = cmd.qualificationSummary();
+        }
+        this.noticeUrl = cmd.noticeUrl();
+        this.documentDeadline = cmd.documentDeadline();
+        this.bidDeadline = cmd.bidDeadline();
+        this.openAt = cmd.openAt();
+        this.rawData = cmd.rawData();
+        if (cmd.canceled()) {
+            this.status = BidStatus.CANCELED;
+        } else if (this.status == BidStatus.CANCELED) {
+            this.status = BidStatus.OPEN;
+        }
+    }
+
+    public boolean isCanceled() {
+        return this.status == BidStatus.CANCELED;
     }
 
     /**
@@ -138,7 +182,7 @@ public class BidNotice extends BaseEntity {
 
     /**
      * 분류명이 비어 있을 때만 채운다 (분류명 수집 전에 저장된 공고). 이미 있는 값은 바꾸지 않는다.
-     * 재공고로 값이 바뀌는 경우의 갱신은 Issue #76에서 다룬다.
+     * 차수가 바뀌어 값이 바뀌는 경우는 {@link #revise}가 반영한다.
      */
     public boolean fillQualificationSummary(String qualificationSummary) {
         if (this.qualificationSummary != null || qualificationSummary == null || qualificationSummary.isBlank()) {

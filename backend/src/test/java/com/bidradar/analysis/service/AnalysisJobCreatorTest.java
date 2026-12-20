@@ -63,7 +63,7 @@ class AnalysisJobCreatorTest {
         // given
         List<BidAttachment> all = List.of(attachment(10L), attachment(11L), attachment(12L));
         given(bidNoticeRepository.findById(NOTICE_ID)).willReturn(Optional.of(notice));
-        given(bidAttachmentRepository.findByBidNoticeIdOrderById(NOTICE_ID)).willReturn(all);
+        given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(NOTICE_ID)).willReturn(all);
         given(analysisTargetSelector.select(all)).willReturn(List.of(all.get(2), all.get(0)));
         given(analysisJobRepository.save(any())).willAnswer(invocation -> withId(invocation.getArgument(0)));
 
@@ -99,7 +99,7 @@ class AnalysisJobCreatorTest {
     void 분석할_파일이_없으면_거절한다() {
         // given
         given(bidNoticeRepository.findById(NOTICE_ID)).willReturn(Optional.of(notice));
-        given(bidAttachmentRepository.findByBidNoticeIdOrderById(NOTICE_ID)).willReturn(List.of());
+        given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(NOTICE_ID)).willReturn(List.of());
         given(analysisTargetSelector.select(List.of())).willReturn(List.of());
 
         // when // then
@@ -116,7 +116,7 @@ class AnalysisJobCreatorTest {
         // given
         List<BidAttachment> all = List.of(attachment(10L));
         given(bidNoticeRepository.findById(NOTICE_ID)).willReturn(Optional.of(notice));
-        given(bidAttachmentRepository.findByBidNoticeIdOrderById(NOTICE_ID)).willReturn(all);
+        given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(NOTICE_ID)).willReturn(all);
         given(analysisTargetSelector.select(all)).willReturn(all);
         given(analysisJobRepository.existsByBidNoticeIdAndStatusIn(NOTICE_ID, AnalysisJobStatus.ACTIVE)).willReturn(true);
 

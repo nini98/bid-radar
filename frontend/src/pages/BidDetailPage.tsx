@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBidDetail } from '../hooks/useBidDetail';
 import { useBidAnalysis, useRequestBidAnalysis } from '../hooks/useBidAnalysis';
 import type { ApiError } from '../lib/axios';
+import BidCanceledNotice from '../components/bid/BidCanceledNotice';
 import BidDetailInfoSection from '../components/bid/BidDetailInfoSection';
 import BidMatchSection from '../components/bid/BidMatchSection';
 import BidAnalysisSection from '../components/bid/BidAnalysisSection';
@@ -57,6 +58,7 @@ export default function BidDetailPage() {
 
         {!isLoading && !isError && bid && (
           <>
+            <BidCanceledNotice status={bid.status} />
             <BidDetailInfoSection bid={bid} />
             <BidMatchSection matchResult={bid.matchResult} />
             <BidAnalysisSection

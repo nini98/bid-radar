@@ -195,9 +195,9 @@ class BidCollectorServiceTest {
     }
 
     @Test
-    @DisplayName("같은 공고가 차수별로 여러 행 오면, 처리 순서와 관계없이 모든 행에 최신 차수의 지역을 넘긴다")
-    void 여러_차수가_오면_모두_최신_차수의_지역() {
-        // given: 최신 차수 행이 먼저 와도 이전 차수 행이 나중에 덮어쓰지 않아야 한다
+    @DisplayName("같은 공고가 차수별로 여러 행 오면, 처리 순서와 관계없이 최신 차수 행만 최신 차수의 지역과 함께 처리한다")
+    void 여러_차수가_오면_최신_차수_행만_처리() {
+        // given: 최신 차수 행이 먼저 와도 이전 차수 행은 처리하지 않는다
         G2bNoticeItem latest = item("R3", "001");
         G2bNoticeItem previous = item("R3", "000");
         when(g2bApiClient.fetchGoodsNotices(DATE)).thenReturn(List.of(latest, previous));
@@ -206,11 +206,12 @@ class BidCollectorServiceTest {
                 new G2bRegionRestrictionItem("R3", "001", "1", "경상남도")));
 
         // when
-        service.collect(DATE);
+        boolean complete = service.collect(DATE);
 
         // then
         verify(processor).process(latest, new NoticeRestrictions("경상남도", LicenseRestrictions.none()));
-        verify(processor).process(previous, new NoticeRestrictions("경상남도", LicenseRestrictions.none()));
+        verify(processor, never()).process(eq(previous), any());
+        assertThat(complete).isTrue();
     }
 
     @Test

@@ -38,6 +38,10 @@ public class BidAttachment extends BaseEntity {
     @Column(name = "is_analyzed", nullable = false)
     private boolean isAnalyzed;
 
+    /** 변경공고로 바뀌기 전 차수의 첨부. 이전 분석 결과가 참조하므로 지우지 않고 목록·분석 대상에서만 뺀다 */
+    @Column(name = "superseded", nullable = false)
+    private boolean superseded;
+
     public static BidAttachment create(BidNotice bidNotice, String fileName, String downloadUrl) {
         BidAttachment attachment = new BidAttachment();
         attachment.bidNotice = bidNotice;
@@ -56,6 +60,11 @@ public class BidAttachment extends BaseEntity {
         this.storagePath = storagePath;
         this.fileType = fileType;
         this.fileSize = fileSize;
+    }
+
+    /** 공고가 더 큰 차수로 바뀌어 이 첨부가 더는 현재 첨부가 아니다 */
+    public void supersede() {
+        this.superseded = true;
     }
 
     public void markAsAnalyzed() {

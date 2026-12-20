@@ -18,5 +18,9 @@ public record BidNoticeCreateCommand(
         LocalDateTime bidDeadline,
         LocalDateTime openAt,
         String rawData,
-        String qualificationSummary
+        String qualificationSummary,
+        /** 공고 차수 (bidNtceOrd, "000" → 0) */
+        int noticeOrder,
+        /** 취소공고 행인지 */
+        boolean canceled
 ) {}

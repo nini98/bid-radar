@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { AnalysisItem, BidAnalysisResult as Result } from '../../types/analysis';
-import type { BidAttachment } from '../../types/bid';
-import { resolveSourceFileNames } from '../../lib/analysisView';
+import { resolveSourceFileNames, type SourceFile } from '../../lib/analysisView';
 
 interface Props {
   result: Result;
-  attachments: BidAttachment[];
+  /** 출처 이름을 찾을 파일 (이전 차수 첨부 포함) */
+  attachments: SourceFile[];
 }
 
 // 실제 결과는 항목이 한 분류에 30개를 넘기도 해서, 처음엔 일부만 보여주고 나머지는 펼쳐서 본다
@@ -36,7 +36,7 @@ export default function BidAnalysisResult({ result, attachments }: Props) {
 interface ItemGroupProps {
   label: string;
   items: AnalysisItem[];
-  attachments: BidAttachment[];
+  attachments: SourceFile[];
 }
 
 function ItemGroup({ label, items, attachments }: ItemGroupProps) {

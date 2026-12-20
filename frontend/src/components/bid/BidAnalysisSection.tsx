@@ -1,6 +1,6 @@
 import type { AnalysisDetail } from '../../types/analysis';
 import type { BidAttachment } from '../../types/bid';
-import { getAnalysisView, type AnalysisButton, type AnalysisView } from '../../lib/analysisView';
+import { getAnalysisView, sourceFilesOf, type AnalysisButton, type AnalysisView } from '../../lib/analysisView';
 import { formatInstant } from '../../lib/format';
 import BidAnalysisResult from './BidAnalysisResult';
 
@@ -79,7 +79,7 @@ export default function BidAnalysisSection({
             ) : (
               <p className="text-xs text-gray-400 mb-3">{formatInstant(view.result.analyzedAt)} 분석</p>
             )}
-            <BidAnalysisResult result={view.result} attachments={attachments} />
+            <BidAnalysisResult result={view.result} attachments={sourceFilesOf(attachments, analysis.latestJob)} />
           </div>
         )}
       </div>
