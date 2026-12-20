@@ -51,6 +51,7 @@ public class BidCollectorService {
                 () -> g2bNoticeMapper.toLicenseRestrictions(g2bApiClient.fetchLicenseLimits(date)));
         registerLicenseCodes(licenseRestrictions);
         Map<String, Integer> latestOrders = latestOrders(items);
+        Map<String, G2bNoticeItem> attachmentSources = attachmentSources(items);
 
         Map<ProcessResult, Integer> counts = new EnumMap<>(ProcessResult.class);
         int failed = 0;
@@ -66,7 +67,8 @@ public class BidCollectorService {
                 NoticeRestrictions restrictions = new NoticeRestrictions(
                         restrictionOf(regionRestrictions, item, order, ""),
                         restrictionOf(licenseRestrictions, item, order, LicenseRestrictions.none()));
-                ProcessResult result = processor.process(item, restrictions);
+                ProcessResult result = processor.process(item, restrictions,
+                        attachmentSources.getOrDefault(item.bidNtceNo(), item));
                 counts.merge(result, 1, Integer::sum);
             } catch (Exception e) {
                 failed++;
@@ -140,6 +142,21 @@ public class BidCollectorService {
             latest.merge(item.bidNtceNo(), G2bNoticeMapper.parseOrder(item.bidNtceOrd()), Math::max);
         }
         return latest;
+    }
+
+    /**
+     * 공고별로 그날 첨부가 있는 가장 큰 차수의 행. 최신 차수가 첨부 없이 오면(첨부 없는 변경공고) 이전 차수 행을 건너뛰더라도
+     * 그 첨부를 쓸 수 있게 한다
+     */
+    private Map<String, G2bNoticeItem> attachmentSources(List<G2bNoticeItem> items) {
+        Map<String, G2bNoticeItem> sources = new HashMap<>();
+        for (G2bNoticeItem item : items) {
+            if (!g2bNoticeMapper.hasAttachments(item)) continue;
+            sources.merge(item.bidNtceNo(), item, (current, candidate) ->
+                    G2bNoticeMapper.parseOrder(candidate.bidNtceOrd()) > G2bNoticeMapper.parseOrder(current.bidNtceOrd())
+                            ? candidate : current);
+        }
+        return sources;
     }
 
     /** 조회에 성공했는데 공고 목록의 최신 차수에 행이 없으면 제한이 없는 공고다 */

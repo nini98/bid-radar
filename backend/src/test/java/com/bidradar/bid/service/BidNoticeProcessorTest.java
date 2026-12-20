@@ -389,6 +389,41 @@ class BidNoticeProcessorTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("처음 보는 공고의 최신 차수에 첨부가 없으면 같은 날 앞선 차수의 첨부를 저장한다")
+    void 새_공고는_앞선_차수_첨부를_저장() {
+        // given
+        G2bNoticeItem previous = revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", "공고문.pdf");
+        G2bNoticeItem latest = revision("R1", "001", "변경공고", "원래 공고", "2025-06-27 18:00:00", null);
+
+        // when
+        processor.process(latest, region(""), previous);
+
+        // then
+        Long id = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow().getId();
+        assertThat(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(id))
+                .extracting(BidAttachment::getFileName).containsExactly("공고문.pdf");
+    }
+
+    @Test
+    @DisplayName("앞선 차수 첨부가 이미 저장된 차수의 것이면 다시 저장하지 않고 기존 첨부를 둔다")
+    void 저장된_차수의_첨부는_다시_저장하지_않는다() {
+        // given: 000이 첨부와 함께 이미 저장돼 있다
+        G2bNoticeItem previous = revision("R1", "000", "등록공고", "원래 공고", "2025-06-20 18:00:00", "공고문.pdf");
+        processor.process(previous, region(""));
+
+        // when: 같은 날 다시 수집해 첨부 없는 001과 첨부 출처 000이 온다
+        processor.process(revision("R1", "001", "변경공고", "원래 공고", "2025-06-27 18:00:00", null), region(""), previous);
+
+        // then
+        entityManager.flush();
+        entityManager.clear();
+        Long id = bidNoticeRepository.findByExternalNoticeId("R1").orElseThrow().getId();
+        assertThat(bidAttachmentRepository.findByBidNoticeIdOrderById(id))
+                .extracting(BidAttachment::getFileName, BidAttachment::isSuperseded)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("공고문.pdf", false));
+    }
+
+    @Test
     @DisplayName("더 큰 차수의 취소공고를 받으면 취소 상태가 되고 다시 계산하지 않는다")
     void 더_큰_차수의_취소공고는_취소() {
         // given

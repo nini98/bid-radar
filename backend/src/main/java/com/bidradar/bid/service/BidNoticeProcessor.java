@@ -38,23 +38,34 @@ public class BidNoticeProcessor {
      */
     @Transactional
     public ProcessResult process(G2bNoticeItem item, NoticeRestrictions restrictions) {
+        return process(item, restrictions, item);
+    }
+
+    /**
+     * @param attachmentSource 첨부를 가져올 행. 같은 날 최신 차수가 첨부 없이 오면 앞선 차수의 첨부를 쓰도록
+     *                         수집에서 그날 첨부가 있는 가장 큰 차수의 행을 넘긴다. 저장된 차수보다 큰 차수일 때만 쓴다
+     */
+    @Transactional
+    public ProcessResult process(G2bNoticeItem item, NoticeRestrictions restrictions, G2bNoticeItem attachmentSource) {
         BidNoticeCreateCommand command = g2bNoticeMapper.toCommand(item);
         Optional<BidNotice> existing = bidNoticeRepository.findByExternalNoticeId(item.bidNtceNo());
         if (existing.isEmpty()) {
             BidNotice notice = BidNotice.create(command);
             applyRestrictions(notice, restrictions);
             bidNoticeRepository.save(notice);
-            saveAttachments(item, notice);
+            saveAttachments(attachmentSource, notice);
             publishUnlessCanceled(notice);
             return ProcessResult.SAVED;
         }
 
         BidNotice notice = existing.get();
-        if (command.noticeOrder() < notice.getNoticeOrder()) return ProcessResult.SKIPPED;
-        if (command.noticeOrder() > notice.getNoticeOrder()) {
+        int storedOrder = notice.getNoticeOrder();
+        if (command.noticeOrder() < storedOrder) return ProcessResult.SKIPPED;
+        if (command.noticeOrder() > storedOrder) {
             notice.revise(command);
             applyRestrictions(notice, restrictions);
-            replaceAttachments(item, notice);
+            boolean newerAttachments = G2bNoticeMapper.parseOrder(attachmentSource.bidNtceOrd()) > storedOrder;
+            replaceAttachments(newerAttachments ? attachmentSource : item, notice);
             publishUnlessCanceled(notice);
             return ProcessResult.REVISED;
         }
@@ -67,7 +78,7 @@ public class BidNoticeProcessor {
     }
 
     /**
-     * 새 차수에 첨부가 있으면 기존 첨부를 이전 차수로 돌리고 새 첨부를 저장한다. 첨부 없이 온 변경공고(실측 192건 중 8건)와
+     * 받은 첨부가 있으면 기존 첨부를 이전 차수로 돌리고 새 첨부를 저장한다. 첨부 없이 온 변경공고(실측 192건 중 8건)와
      * 취소공고는 기존 첨부를 그대로 둔다. 첨부 목록이 비면 내용을 확인할 파일이 없어진다.
      */
     private void replaceAttachments(G2bNoticeItem item, BidNotice notice) {

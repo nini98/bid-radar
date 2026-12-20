@@ -192,6 +192,11 @@ public class G2bNoticeMapper {
         }
     }
 
+    /** 저장할 첨부가 있는 행인지 (주소와 파일명이 모두 있는 첨부가 하나라도 있음) */
+    public boolean hasAttachments(G2bNoticeItem item) {
+        return !toAttachments(item, null).isEmpty();
+    }
+
     public List<BidAttachment> toAttachments(G2bNoticeItem item, BidNotice notice) {
         String[] urls = {
                 item.ntceSpecDocUrl1(), item.ntceSpecDocUrl2(), item.ntceSpecDocUrl3(),
