@@ -6,9 +6,11 @@ import com.bidradar.bid.dto.response.BidAttachmentResponse;
 import com.bidradar.bid.dto.response.BidNoticeDetailResponse;
 import com.bidradar.bid.dto.response.LicenseGroupResponse;
 import com.bidradar.bid.dto.response.MatchResultResponse;
+import com.bidradar.bid.dto.response.RuleScoreResponse;
 import com.bidradar.match.domain.BidMatchResult;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.Named;
 
 import java.util.List;
 
@@ -20,7 +22,14 @@ public interface BidNoticeMapper {
     BidAttachmentResponse toAttachmentResponse(BidAttachment attachment);
 
     @Mapping(source = "grade.displayText", target = "displayText")
+    @Mapping(source = "matchedKeywords", target = "ruleScores", qualifiedByName = "toRuleScores")
     MatchResultResponse toMatchResultResponse(BidMatchResult matchResult);
+
+    /** 저장된 규칙별 결과 JSON을 계산 순서대로 항목 목록으로 바꾼다. 읽을 수 없으면 빈 목록 */
+    @Named("toRuleScores")
+    default List<RuleScoreResponse> toRuleScores(String matchedKeywords) {
+        return MatchedKeywordsReader.read(matchedKeywords);
+    }
 
     @Mapping(source = "notice.id", target = "id")
     @Mapping(source = "notice.externalNoticeId", target = "externalNoticeId")
