@@ -30,7 +30,7 @@ class AnalysisFailure(StrEnum):
 
 
 # 프롬프트를 바꾸면 올린다. 어느 프롬프트로 나온 결과인지 analysis_jobs에 남긴다.
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 # 문서 3개짜리 공고의 실측 출력은 최대 약 9천 토큰(생각 포함)이다. 두 배 가까이 여유를 둔다.
 MAX_OUTPUT_TOKENS = 16_000
 # 문서 정리는 깊은 추론이 필요 없어 실험과 같은 medium을 쓴다.
