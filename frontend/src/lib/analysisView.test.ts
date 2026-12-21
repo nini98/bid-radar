@@ -3,7 +3,6 @@ import {
   getAnalysisView,
   isAnalysisConflict,
   markAnalysisRequested,
-  resolveSourceFileNames,
   shouldPollAnalysis,
 } from './analysisView';
 import type { ApiError } from './axios';
@@ -35,21 +34,27 @@ function result(jobId: number, sourceFiles: AnalysisSourceFile[] = []): BidAnaly
   return {
     jobId,
     analyzedAt: '2026-12-19T06:01:00Z',
-    summary: '요약',
-    qualificationRequirements: [],
-    requiredDocuments: [],
-    risks: [],
-    checklist: [],
+    report: {
+      overview: { title: '제목', work: '하는 일', amount: null, period: null, awardMethod: null, participation: null },
+      disqualifiers: [],
+      evaluation: { technicalWeight: null, priceWeight: null, items: [] },
+      schedule: [],
+      documentGroups: [],
+      documentsNote: null,
+      burdens: [],
+      questions: [],
+      constructionDetails: [],
+    },
     sourceFiles,
   };
 }
 
-function sourceFile(attachmentId: number, superseded: boolean): AnalysisSourceFile {
-  return { attachmentId, fileName: `첨부${attachmentId}.pdf`, superseded };
+function sourceFile(attachmentId: number, superseded: boolean, overrides: Partial<AnalysisSourceFile> = {}): AnalysisSourceFile {
+  return { attachmentId, fileName: `첨부${attachmentId}.pdf`, superseded, read: true, isTruncated: false, ...overrides };
 }
 
 function detail(overrides: Partial<AnalysisDetail> = {}): AnalysisDetail {
-  return { analyzable: true, latestJob: null, result: null, ...overrides };
+  return { analyzable: true, latestJob: null, result: null, hasOutdatedResult: false, ...overrides };
 }
 
 describe('getAnalysisView - 상태 구분', () => {
@@ -194,18 +199,36 @@ describe('shouldPollAnalysis', () => {
   });
 });
 
-describe('resolveSourceFileNames', () => {
-  const sourceFiles: AnalysisSourceFile[] = [
-    { attachmentId: 10, fileName: '공고서.pdf', superseded: false },
-    { attachmentId: 11, fileName: '제안요청서.hwp', superseded: false },
-  ];
-
-  it('출처 번호를 순서대로 파일 이름으로 바꾼다', () => {
-    expect(resolveSourceFileNames([11, 10], sourceFiles)).toEqual(['제안요청서.hwp', '공고서.pdf']);
+describe('getAnalysisView - 예전 방식 결과', () => {
+  it('예전 방식 결과만 있으면 다시 분석을 안내하고, 확인 창 없는 버튼을 보여준다', () => {
+    const documents = [doc({ status: 'FAILED', errorMessage: '첨부파일을 받지 못했습니다.' }), doc({ isTruncated: true })];
+    const view = getAnalysisView(detail({ latestJob: job(1, 'PARTIAL', documents), hasOutdatedResult: true }));
+    expect(view.showOutdated).toBe(true);
+    expect(view.button).toBe('RETRY');
+    expect(view.failedDocuments).toEqual([]);
+    expect(view.truncatedFileNames).toEqual([]);
   });
 
-  it('첨부파일 목록에 없는 번호는 뺀다', () => {
-    expect(resolveSourceFileNames([99, 10], sourceFiles)).toEqual(['공고서.pdf']);
+  it('다시 분석하는 중이거나 실패하면 안내 대신 그 상태를 보여준다', () => {
+    const analyzing = getAnalysisView(detail({ latestJob: job(2, 'ANALYZING'), hasOutdatedResult: true }));
+    const failed = getAnalysisView(detail({ latestJob: job(2, 'FAILED'), hasOutdatedResult: true }));
+    expect([analyzing.showOutdated, analyzing.phase, analyzing.button]).toEqual([false, 'IN_PROGRESS', null]);
+    expect([failed.showOutdated, failed.phase, failed.button]).toEqual([false, 'FAILED', 'RETRY']);
+  });
+});
+
+describe('getAnalysisView - 공고문을 읽지 못한 결과', () => {
+  const unreadNotice = sourceFile(1, false, { fileName: '입찰공고문.pdf', read: false });
+
+  it('결과를 만들 때 공고문을 읽지 못했으면 이전 결과여도 알린다', () => {
+    const files = [sourceFile(2, false), unreadNotice];
+    expect(getAnalysisView(detail({ latestJob: job(1, 'PARTIAL'), result: result(1, files) })).isNoticeUnread).toBe(true);
+    expect(getAnalysisView(detail({ latestJob: job(2, 'FAILED'), result: result(1, files) })).isNoticeUnread).toBe(true);
+  });
+
+  it('공고문이 아닌 파일만 읽지 못했으면 알리지 않는다', () => {
+    const files = [sourceFile(1, false, { fileName: '과업지시서.hwp', read: false }), sourceFile(2, false, { fileName: '공고문.pdf' })];
+    expect(getAnalysisView(detail({ latestJob: job(1, 'PARTIAL'), result: result(1, files) })).isNoticeUnread).toBe(false);
   });
 });
 

@@ -26,6 +26,7 @@ const inProgress: AnalysisDetail = {
     documents: [],
   },
   result: null,
+  hasOutdatedResult: false,
 };
 
 function setup() {
@@ -44,7 +45,7 @@ describe('useRequestBidAnalysis', () => {
 
   it('이미 분석 중(409)이면 오류로 띄우지 않고 상태를 다시 불러와 분석 중을 보여준다', async () => {
     vi.mocked(analysisApi.fetchBidAnalysis)
-      .mockResolvedValueOnce({ analyzable: true, latestJob: null, result: null })
+      .mockResolvedValueOnce({ analyzable: true, latestJob: null, result: null, hasOutdatedResult: false })
       .mockResolvedValue(inProgress);
     vi.mocked(analysisApi.requestBidAnalysis).mockRejectedValue(apiError('409', '이미 분석 중입니다.'));
 
@@ -59,7 +60,7 @@ describe('useRequestBidAnalysis', () => {
   });
 
   it('409가 아닌 실패는 오류 메시지로 보여준다', async () => {
-    vi.mocked(analysisApi.fetchBidAnalysis).mockResolvedValue({ analyzable: true, latestJob: null, result: null });
+    vi.mocked(analysisApi.fetchBidAnalysis).mockResolvedValue({ analyzable: true, latestJob: null, result: null, hasOutdatedResult: false });
     vi.mocked(analysisApi.requestBidAnalysis).mockRejectedValue(apiError('500', '서버 오류가 발생했습니다.'));
 
     const { result } = setup();
@@ -74,7 +75,7 @@ describe('useRequestBidAnalysis', () => {
   // Codex 리뷰(PR #73): 요청 직후 재조회가 실패해도 "분석 중"과 주기적 확인이 유지돼야 결과가 나중에 나타난다
   it('요청이 받아들여진 뒤 재조회가 실패해도 진행 중으로 보이고 상태 확인을 이어간다', async () => {
     vi.mocked(analysisApi.fetchBidAnalysis)
-      .mockResolvedValueOnce({ analyzable: true, latestJob: null, result: null })
+      .mockResolvedValueOnce({ analyzable: true, latestJob: null, result: null, hasOutdatedResult: false })
       .mockRejectedValueOnce(apiError('500', '서버 오류가 발생했습니다.'))
       .mockResolvedValue(inProgress);
     vi.mocked(analysisApi.requestBidAnalysis).mockResolvedValue({ jobId: 7, status: 'PENDING' });
@@ -92,7 +93,7 @@ describe('useRequestBidAnalysis', () => {
 
   it('409 뒤 재조회까지 실패하면 요청 실패로 보여줘 다시 누를 수 있게 한다', async () => {
     vi.mocked(analysisApi.fetchBidAnalysis)
-      .mockResolvedValueOnce({ analyzable: true, latestJob: null, result: null })
+      .mockResolvedValueOnce({ analyzable: true, latestJob: null, result: null, hasOutdatedResult: false })
       .mockRejectedValue(apiError('500', '서버 오류가 발생했습니다.'));
     vi.mocked(analysisApi.requestBidAnalysis).mockRejectedValue(apiError('409', '이미 분석 중입니다.'));
 
@@ -106,7 +107,7 @@ describe('useRequestBidAnalysis', () => {
   });
 
   it('연달아 눌러도 요청은 한 번만 보낸다', async () => {
-    vi.mocked(analysisApi.fetchBidAnalysis).mockResolvedValue({ analyzable: true, latestJob: null, result: null });
+    vi.mocked(analysisApi.fetchBidAnalysis).mockResolvedValue({ analyzable: true, latestJob: null, result: null, hasOutdatedResult: false });
     vi.mocked(analysisApi.requestBidAnalysis).mockResolvedValue({ jobId: 7, status: 'PENDING' });
 
     const { result } = setup();

@@ -3,9 +3,9 @@ import type {
   AnalysisDetail,
   AnalysisJob,
   AnalysisRequestResult,
-  AnalysisSourceFile,
   BidAnalysisResult,
 } from '../types/analysis';
+import { isNoticeFile } from './analysisSources';
 
 /**
  * 분석 영역이 무엇을 보여줄지.
@@ -18,7 +18,7 @@ export type AnalysisPhase = 'NONE' | 'IN_PROGRESS' | 'DONE' | 'FAILED';
 
 /**
  * - START: 결과가 없을 때의 "AI 분석 시작"
- * - RETRY: 최근 요청이 실패했을 때의 "다시 분석" (확인 창 없음)
+ * - RETRY: 최근 요청이 실패했거나 예전 방식 결과만 있을 때의 "다시 분석" (확인 창 없음)
  * - REANALYZE: 최근 결과가 있을 때의 "다시 분석" (비용이 드니 확인 창을 띄운다)
  */
 export type AnalysisButton = 'START' | 'RETRY' | 'REANALYZE';
@@ -52,6 +52,10 @@ export interface AnalysisView {
   truncatedFileNames: string[];
   /** 결과를 만든 첨부가 변경공고로 이전 차수가 됐을 때의 안내. 아니면 null */
   revisionNotice: RevisionNotice | null;
+  /** 예전 방식 결과만 있어 다시 분석하라고 안내할지. 진행 중이거나 실패했으면 그 상태를 대신 보여준다 */
+  showOutdated: boolean;
+  /** 보여주는 결과가 공고문을 읽지 못하고 만들어졌는지. 탈락 조건이 빠졌을 수 있다 */
+  isNoticeUnread: boolean;
 }
 
 const ACTIVE_STATUSES = new Set(['PENDING', 'ANALYZING']);
@@ -63,20 +67,22 @@ function toPhase(job: AnalysisJob | null): AnalysisPhase {
   return 'DONE';
 }
 
-function toButton(phase: AnalysisPhase, analyzable: boolean, hasResult: boolean): AnalysisButton | null {
+function toButton(phase: AnalysisPhase, { analyzable, result, hasOutdatedResult }: AnalysisDetail): AnalysisButton | null {
   if (!analyzable || phase === 'IN_PROGRESS') return null;
-  if (phase === 'FAILED') return 'RETRY';
-  return hasResult ? 'REANALYZE' : 'START';
+  if (phase === 'FAILED' || hasOutdatedResult) return 'RETRY';
+  return result ? 'REANALYZE' : 'START';
 }
 
 export function getAnalysisView(detail: AnalysisDetail): AnalysisView {
   const { analyzable, latestJob, result } = detail;
   const phase = toPhase(latestJob);
-  const documents = latestJob?.documents ?? [];
+  const showOutdated = detail.hasOutdatedResult && phase === 'DONE';
+  // 예전 방식 결과는 숨기므로 그 작업의 파일별 안내도 보여주지 않는다
+  const documents = showOutdated ? [] : (latestJob?.documents ?? []);
 
   return {
     phase,
-    button: toButton(phase, analyzable, result !== null),
+    button: toButton(phase, detail),
     showNotAnalyzable: !analyzable,
     latestJob,
     result,
@@ -86,6 +92,8 @@ export function getAnalysisView(detail: AnalysisDetail): AnalysisView {
       .map((doc) => ({ attachmentId: doc.attachmentId, fileName: doc.fileName, errorMessage: doc.errorMessage })),
     truncatedFileNames: documents.filter((doc) => doc.isTruncated === true).map((doc) => doc.fileName),
     revisionNotice: toRevisionNotice(result, analyzable),
+    showOutdated,
+    isNoticeUnread: result?.sourceFiles.some((file) => !file.read && isNoticeFile(file.fileName)) ?? false,
   };
 }
 
@@ -98,18 +106,6 @@ function toRevisionNotice(result: BidAnalysisResult | null, analyzable: boolean)
 /** 대기·분석 중일 때만 상태를 다시 확인한다. 끝났거나 분석한 적 없으면 확인하지 않는다 */
 export function shouldPollAnalysis(detail: AnalysisDetail | undefined): boolean {
   return !!detail?.latestJob && ACTIVE_STATUSES.has(detail.latestJob.status);
-}
-
-/**
- * 항목의 출처 첨부파일 번호를 파일 이름으로 바꾼다. 파일 목록에 없는 번호는 뺀다.
- * 결과를 만든 작업이 읽은 파일에서 찾으므로, 변경공고로 첨부가 바뀐 뒤에도 이전 결과의 출처가 보인다.
- */
-export function resolveSourceFileNames(sourceAttachmentIds: number[], sourceFiles: AnalysisSourceFile[]): string[] {
-  const nameById = new Map(sourceFiles.map((file) => [file.attachmentId, file.fileName]));
-  return sourceAttachmentIds.flatMap((id) => {
-    const name = nameById.get(id);
-    return name ? [name] : [];
-  });
 }
 
 /**

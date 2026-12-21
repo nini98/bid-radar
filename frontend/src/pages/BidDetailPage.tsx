@@ -72,6 +72,7 @@ export default function BidDetailPage() {
               isRequesting={requestAnalysis.isPending}
               requestError={requestAnalysis.isError ? requestAnalysis.error.message : null}
               onRequest={() => requestAnalysis.mutate()}
+              noticeBudget={bid.budget}
             />
             <BidScheduleSection bid={bid} />
             <BidAttachmentSection attachments={bid.attachments} />

@@ -4,15 +4,15 @@ import com.bidradar.analysis.domain.AnalysisJob;
 import com.bidradar.analysis.domain.AnalysisJobAttachment;
 import com.bidradar.analysis.domain.BidAnalysis;
 import com.bidradar.analysis.domain.DocumentAnalysis;
+import com.bidradar.analysis.domain.DocumentAnalysisStatus;
 import com.bidradar.analysis.dto.response.AnalysisDocumentResponse;
-import com.bidradar.analysis.dto.response.AnalysisItemResponse;
+import com.bidradar.analysis.dto.response.AnalysisReportResponse;
 import com.bidradar.analysis.dto.response.AnalysisJobResponse;
 import com.bidradar.analysis.dto.response.AnalysisRequestResponse;
 import com.bidradar.analysis.dto.response.AnalysisSourceFileResponse;
 import com.bidradar.analysis.dto.response.BidAnalysisResponse;
 import com.bidradar.bid.domain.BidAttachment;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -25,8 +25,6 @@ import java.util.Objects;
 @Component
 @RequiredArgsConstructor
 public class AnalysisMapper {
-
-    private static final TypeReference<List<AnalysisItemResponse>> ITEMS = new TypeReference<>() {};
 
     private final ObjectMapper objectMapper;
 
@@ -62,33 +60,33 @@ public class AnalysisMapper {
     /**
      * @param sources     결과를 만든 작업의 대상 파일 (우선순위 순)
      * @param attachments 공고의 첨부파일 (ID 기준). 이전 차수 첨부도 담는다
+     * @param documents   결과를 만든 작업의 파일별 결과 (첨부파일 ID 기준)
      */
     public BidAnalysisResponse toResultResponse(BidAnalysis analysis,
                                                 List<AnalysisJobAttachment> sources,
-                                                Map<Long, BidAttachment> attachments) {
+                                                Map<Long, BidAttachment> attachments,
+                                                Map<Long, DocumentAnalysis> documents) {
         List<AnalysisSourceFileResponse> sourceFiles = sources.stream()
                 .map(source -> attachments.get(source.getId().getBidAttachmentId()))
                 .filter(Objects::nonNull)
-                .map(attachment -> new AnalysisSourceFileResponse(
-                        attachment.getId(), attachment.getFileName(), attachment.isSuperseded()))
+                .map(attachment -> {
+                    DocumentAnalysis document = documents.get(attachment.getId());
+                    return new AnalysisSourceFileResponse(
+                            attachment.getId(), attachment.getFileName(), attachment.isSuperseded(),
+                            document != null && document.getStatus() == DocumentAnalysisStatus.SUCCESS,
+                            document != null && document.isTruncated());
+                })
                 .toList();
-        return new BidAnalysisResponse(
-                analysis.getAnalysisJob().getId(),
-                analysis.getAnalyzedAt(),
-                analysis.getSummary(),
-                readItems(analysis.getQualificationRequirements()),
-                readItems(analysis.getRequiredDocuments()),
-                readItems(analysis.getRisks()),
-                readItems(analysis.getChecklist()),
-                sourceFiles);
+        return new BidAnalysisResponse(analysis.getAnalysisJob().getId(), analysis.getAnalyzedAt(),
+                readReport(analysis.getReport()), sourceFiles);
     }
 
-    /** AI Worker가 저장한 {@code [{"text", "sourceAttachmentIds"}]}를 그대로 읽는다. */
-    private List<AnalysisItemResponse> readItems(String json) {
+    /** AI Worker가 응답과 같은 모양으로 저장한 JSON을 그대로 읽는다. */
+    private AnalysisReportResponse readReport(String json) {
         try {
-            return objectMapper.readValue(json, ITEMS);
+            return objectMapper.readValue(json, AnalysisReportResponse.class);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("분석 결과 항목 형식이 올바르지 않습니다.", e);
+            throw new IllegalStateException("분석 결과 형식이 올바르지 않습니다.", e);
         }
     }
 }

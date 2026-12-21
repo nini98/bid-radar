@@ -23,14 +23,15 @@ class AnalysisFailure(StrEnum):
     CLAUDE_REFUSED = "Claude가 문서 분석을 거절했습니다."
     RESPONSE_TOO_LONG = "Claude 응답이 너무 길어 잘렸습니다."
     INVALID_RESPONSE = "Claude 응답이 약속한 형식이 아닙니다."
+    INVALID_SOURCE = "Claude 응답의 출처가 올바르지 않습니다."
     NO_TARGET = "분석할 첨부파일이 없습니다."
-    ALL_DOCUMENTS_FAILED = "분석에 성공한 문서가 없습니다."
+    ALL_DOCUMENTS_FAILED = "읽을 수 있는 첨부파일이 없습니다."
     UNEXPECTED = "분석 중 예상하지 못한 오류가 발생했습니다."
 
 
-# 프롬프트를 바꾸면 올린다. 어느 프롬프트로 나온 결과인지 document_analyses에 남긴다.
-PROMPT_VERSION = "v1"
-# 실험에서 문서 하나의 응답은 사고 과정을 포함해 3,300토큰 이하였다. 넉넉히 둬서 잘리지 않게 한다.
+# 프롬프트를 바꾸면 올린다. 어느 프롬프트로 나온 결과인지 analysis_jobs에 남긴다.
+PROMPT_VERSION = "v2"
+# 문서 3개짜리 공고의 실측 출력은 최대 약 9천 토큰(생각 포함)이다. 두 배 가까이 여유를 둔다.
 MAX_OUTPUT_TOKENS = 16_000
 # 문서 정리는 깊은 추론이 필요 없어 실험과 같은 medium을 쓴다.
 EFFORT = "medium"

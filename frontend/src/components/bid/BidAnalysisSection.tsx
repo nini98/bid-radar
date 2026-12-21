@@ -13,6 +13,8 @@ interface Props {
   /** 분석 요청이 실패했을 때의 메시지 (409 제외). 없으면 null */
   requestError: string | null;
   onRequest: () => void;
+  /** 나라장터 공고 정보의 금액. 없으면 null */
+  noticeBudget: number | null;
 }
 
 const BUTTON_LABELS: Record<AnalysisButton, string> = {
@@ -31,6 +33,7 @@ export default function BidAnalysisSection({
   isRequesting,
   requestError,
   onRequest,
+  noticeBudget,
 }: Props) {
   if (isLoading) {
     return (
@@ -81,7 +84,12 @@ export default function BidAnalysisSection({
                 <Notice tone="yellow">{REVISION_NOTICES[view.revisionNotice]}</Notice>
               </div>
             )}
-            <BidAnalysisResult result={view.result} />
+            {view.isNoticeUnread && (
+              <div className="mb-3">
+                <Notice tone="yellow">공고문을 읽지 못하고 정리한 결과입니다. 탈락 조건이 빠졌을 수 있습니다. 공고문 원문을 꼭 확인하세요.</Notice>
+              </div>
+            )}
+            <BidAnalysisResult result={view.result} noticeBudget={noticeBudget} />
           </div>
         )}
       </div>
@@ -96,14 +104,23 @@ function StatusArea({ view }: { view: AnalysisView }) {
     return <p className="text-sm text-gray-500">분석할 수 있는 첨부파일(PDF·HWP·HWPX)이 없습니다.</p>;
   }
 
+  if (view.showOutdated) {
+    return (
+      <Notice tone="blue">
+        <p className="font-medium">분석 화면이 바뀌었습니다. 다시 분석해 주세요.</p>
+        <p className="mt-1 text-xs">이전에 분석한 결과는 새 화면에 맞지 않아 보여주지 않습니다. 다시 분석하면 비용이 발생합니다.</p>
+      </Notice>
+    );
+  }
+
   if (phase === 'NONE') {
-    return <p className="text-sm text-gray-500">아직 분석하지 않았습니다. 첨부파일을 AI가 읽고 요약·자격 요건·제출 서류·위험 요소를 정리합니다.</p>;
+    return <p className="text-sm text-gray-500">아직 분석하지 않았습니다. 첨부파일을 AI가 읽고 탈락 조건·평가 방식·일정·준비 서류를 정리합니다.</p>;
   }
 
   if (phase === 'IN_PROGRESS' && latestJob) {
     return (
       <Notice tone="blue">
-        <p className="font-medium">분석 중입니다 (보통 1분 이내)</p>
+        <p className="font-medium">분석 중입니다 (보통 1~2분)</p>
         {latestJob.documents.length > 0 && (
           <ul className="mt-1 text-xs text-blue-700 space-y-0.5">
             {latestJob.documents.map((doc) => (
@@ -133,14 +150,14 @@ function StatusArea({ view }: { view: AnalysisView }) {
         {hasFailed && (
           <>
             <p className="font-medium">
-              {total}개 문서 중 {total - view.failedDocuments.length}개만 분석했습니다.
+              {total}개 문서 중 {total - view.failedDocuments.length}개만 읽고 정리했습니다.
             </p>
             <FailedDocumentList view={view} />
           </>
         )}
         {view.truncatedFileNames.map((name, index) => (
           <p key={index} className={hasFailed ? 'mt-1' : ''}>
-            {name}은(는) 길어서 앞부분만 분석했습니다.
+            {name}은(는) 길어서 뒷부분은 분석하지 못했습니다.
           </p>
         ))}
       </Notice>
