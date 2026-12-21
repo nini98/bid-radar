@@ -24,7 +24,7 @@ public class AnalysisJobAttachment implements Persistable<AnalysisJobAttachmentI
     @EmbeddedId
     private AnalysisJobAttachmentId id;
 
-    /** 1이 가장 중요하다. 공고 결과의 요약은 성공한 문서 중 이 값이 가장 작은 문서에서 가져온다. */
+    /** 1이 가장 중요하다. AI Worker는 이 순서로 문서를 읽고, 화면도 이 순서로 보여준다. */
     @Column(name = "priority", nullable = false)
     private Short priority;
 

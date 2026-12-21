@@ -53,7 +53,11 @@ def ids(admin_conn):
 def test_worker_can_write_analysis_tables(ids, worker_conn):
     worker_conn.execute(text("SELECT id FROM analysis_jobs WHERE id = :job FOR UPDATE"), ids)
     updated = worker_conn.execute(
-        text("UPDATE analysis_jobs SET status = 'ANALYZING', started_at = now() WHERE id = :job"), ids
+        text(
+            "UPDATE analysis_jobs SET status = 'ANALYZING', started_at = now(), model = 'm',"
+            " prompt_version = 'v', raw_response = 'r' WHERE id = :job"
+        ),
+        ids,
     )
     worker_conn.execute(
         text(
@@ -65,14 +69,14 @@ def test_worker_can_write_analysis_tables(ids, worker_conn):
     )
     worker_conn.execute(
         text(
-            "INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, summary, qualification_requirements,"
-            " required_documents, risks, checklist, analyzed_at, created_at, updated_at)"
-            " VALUES (:notice, :job, '요약', '[]', '[]', '[]', '[]', now(), now(), now())"
+            "INSERT INTO bid_analyses"
+            " (bid_notice_id, analysis_job_id, report, analyzed_at, created_at, updated_at)"
+            " VALUES (:notice, :job, '{}', now(), now(), now())"
         ),
         ids,
     )
     replaced = worker_conn.execute(
-        text("UPDATE bid_analyses SET summary = '새 요약' WHERE bid_notice_id = :notice"), ids
+        text("UPDATE bid_analyses SET report = '[]' WHERE bid_notice_id = :notice"), ids
     )
 
     assert updated.rowcount == 1

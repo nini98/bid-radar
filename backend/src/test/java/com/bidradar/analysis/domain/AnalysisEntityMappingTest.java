@@ -100,22 +100,20 @@ class AnalysisEntityMappingTest extends IntegrationTestBase {
 
         // when
         Long id = jdbcTemplate.queryForObject("""
-                INSERT INTO document_analyses (analysis_job_id, bid_attachment_id, status, summary,
-                    qualification_requirements, required_documents, risks, checklist, is_truncated, created_at)
-                VALUES (?, ?, 'SUCCESS', '요약', '["중소기업"]', '[]', '[]', '[]', TRUE, now())
+                INSERT INTO document_analyses (analysis_job_id, bid_attachment_id, status, is_truncated, created_at)
+                VALUES (?, ?, 'SUCCESS', TRUE, now())
                 RETURNING id
                 """, Long.class, job.getId(), attachment.getId());
         DocumentAnalysis found = entityManager.find(DocumentAnalysis.class, id);
 
         // then
         assertThat(found.getStatus()).isEqualTo(DocumentAnalysisStatus.SUCCESS);
-        assertThat(found.getQualificationRequirements()).isEqualTo("[\"중소기업\"]");
         assertThat(found.isTruncated()).isTrue();
     }
 
     @Test
-    @DisplayName("내용이 빠진 파일별 결과는 성공으로 저장되지 않는다")
-    void 내용이_빠진_결과는_성공으로_저장되지_않는다() {
+    @DisplayName("이유가 없는 파일별 실패는 저장되지 않는다")
+    void 이유가_없는_파일별_실패는_저장되지_않는다() {
         // given
         BidNotice bidNotice = saveBidNotice("A-7");
         AnalysisJob job = saveJob(bidNotice, AnalysisJobStatus.COMPLETED);
@@ -123,8 +121,8 @@ class AnalysisEntityMappingTest extends IntegrationTestBase {
 
         // when // then
         assertThatThrownBy(() -> jdbcTemplate.update("""
-                INSERT INTO document_analyses (analysis_job_id, bid_attachment_id, status, summary, created_at)
-                VALUES (?, ?, 'SUCCESS', '요약', now())
+                INSERT INTO document_analyses (analysis_job_id, bid_attachment_id, status, created_at)
+                VALUES (?, ?, 'FAILED', now())
                 """, job.getId(), attachment.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_document_analyses_status_consistency");
@@ -139,17 +137,31 @@ class AnalysisEntityMappingTest extends IntegrationTestBase {
 
         // when
         Long id = jdbcTemplate.queryForObject("""
-                INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, summary, qualification_requirements,
-                    required_documents, risks, checklist, analyzed_at, created_at, updated_at)
-                VALUES (?, ?, '종합 요약', '[]', '["제안서"]', '[]', '[]', now(), now(), now())
+                INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, report, analyzed_at, created_at, updated_at)
+                VALUES (?, ?, '{"overview": {}}', now(), now(), now())
                 RETURNING id
                 """, Long.class, bidNotice.getId(), job.getId());
         BidAnalysis found = entityManager.find(BidAnalysis.class, id);
 
         // then
         assertThat(found.getAnalysisJob().getId()).isEqualTo(job.getId());
-        assertThat(found.getSummary()).isEqualTo("종합 요약");
-        assertThat(found.getRequiredDocuments()).isEqualTo("[\"제안서\"]");
+        assertThat(found.getReport()).isEqualTo("{\"overview\": {}}");
+    }
+
+    @Test
+    @DisplayName("새 결과도 예전 방식 결과도 없는 공고 단위 결과는 저장되지 않는다")
+    void 내용이_없는_공고_단위_결과는_저장되지_않는다() {
+        // given
+        BidNotice bidNotice = saveBidNotice("A-9");
+        AnalysisJob job = saveJob(bidNotice, AnalysisJobStatus.COMPLETED);
+
+        // when // then
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, summary, analyzed_at, created_at, updated_at)
+                VALUES (?, ?, '요약만', now(), now(), now())
+                """, bidNotice.getId(), job.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_bid_analyses_has_result");
     }
 
     private BidNotice saveBidNotice(String externalNoticeId) {

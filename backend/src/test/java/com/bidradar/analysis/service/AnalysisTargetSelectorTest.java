@@ -33,6 +33,26 @@ class AnalysisTargetSelectorTest {
         assertThat(selected).containsExactly("제안요청서.pdf", "과업지시서.hwpx", "입찰공고문.hwp");
     }
 
+    @Test
+    @DisplayName("앞선 문서가 3개를 넘어도 공고문은 반드시 고르고, 대신 순위가 가장 낮은 문서를 뺀다")
+    void 공고문은_개수_제한에_밀리지_않는다() {
+        // when
+        List<String> selected = select("입찰공고문.pdf", "과업지시서.pdf", "공사시방서.pdf", "제안요청서.pdf", "정정공고문.pdf");
+
+        // then
+        assertThat(selected).containsExactly("제안요청서.pdf", "과업지시서.pdf", "입찰공고문.pdf");
+    }
+
+    @Test
+    @DisplayName("공고문이 없으면 순위대로 3개를 고른다")
+    void 공고문이_없으면_순위대로_고른다() {
+        // when
+        List<String> selected = select("과업지시서.pdf", "공사시방서.pdf", "물품규격서.pdf", "제안요청서.pdf");
+
+        // then
+        assertThat(selected).containsExactly("제안요청서.pdf", "과업지시서.pdf", "공사시방서.pdf");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"일반사양서(분말 하소로).hwp", "공사시방서.pdf", "2. 구매설명서.hwp", "물품 규격서.pdf"})
     @DisplayName("사양서, 시방서, 구매설명서는 과업지시서와 같은 순위로 공고문보다 먼저 고른다")

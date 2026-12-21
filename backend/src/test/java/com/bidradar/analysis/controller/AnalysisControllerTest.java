@@ -4,9 +4,9 @@ import com.bidradar.analysis.domain.AnalysisJobStatus;
 import com.bidradar.analysis.domain.DocumentAnalysisStatus;
 import com.bidradar.analysis.dto.response.AnalysisDetailResponse;
 import com.bidradar.analysis.dto.response.AnalysisDocumentResponse;
-import com.bidradar.analysis.dto.response.AnalysisItemResponse;
 import com.bidradar.analysis.dto.response.AnalysisSourceFileResponse;
 import com.bidradar.analysis.dto.response.AnalysisJobResponse;
+import com.bidradar.analysis.dto.response.AnalysisReportResponse;
 import com.bidradar.analysis.dto.response.AnalysisRequestResponse;
 import com.bidradar.analysis.dto.response.BidAnalysisResponse;
 import com.bidradar.analysis.service.AnalysisQueryService;
@@ -97,9 +97,14 @@ class AnalysisControllerTest {
                 new AnalysisJobResponse(101L, AnalysisJobStatus.PARTIAL, null, requestedAt, requestedAt.plusSeconds(20),
                         List.of(new AnalysisDocumentResponse(10L, "제안요청서.pdf", DocumentAnalysisStatus.SUCCESS, null, true),
                                 new AnalysisDocumentResponse(11L, "공고문.pdf", null, null, null))),
-                new BidAnalysisResponse(101L, requestedAt.plusSeconds(20), "요약",
-                        List.of(new AnalysisItemResponse("중소기업", List.of(10L))), List.of(), List.of(), List.of(),
-                        List.of(new AnalysisSourceFileResponse(10L, "제안요청서.pdf", true)))));
+                new BidAnalysisResponse(101L, requestedAt.plusSeconds(20),
+                        new AnalysisReportResponse(
+                                new AnalysisReportResponse.Overview("AI서버 구매", "서버를 납품합니다.", null, null, null, null),
+                                List.of(new AnalysisReportResponse.Item("중소기업", "", List.of(10L))),
+                                new AnalysisReportResponse.Evaluation(80, 20, List.of()),
+                                List.of(), List.of(), null, List.of(), List.of(), List.of()),
+                        List.of(new AnalysisSourceFileResponse(10L, "제안요청서.pdf", true, true, true))),
+                false));
 
         // when // then
         mockMvc.perform(get("/api/bids/7/analysis").with(authentication(user())))
@@ -113,15 +118,20 @@ class AnalysisControllerTest {
                 .andExpect(jsonPath("$.data.result.sourceFiles[0].fileName").value("제안요청서.pdf"))
                 .andExpect(jsonPath("$.data.result.sourceFiles[0].superseded").value(true))
                 .andExpect(jsonPath("$.data.result.jobId").value(101))
-                .andExpect(jsonPath("$.data.result.qualificationRequirements[0].text").value("중소기업"))
-                .andExpect(jsonPath("$.data.result.qualificationRequirements[0].sourceAttachmentIds[0]").value(10));
+                .andExpect(jsonPath("$.data.result.sourceFiles[0].read").value(true))
+                .andExpect(jsonPath("$.data.result.sourceFiles[0].isTruncated").value(true))
+                .andExpect(jsonPath("$.data.result.report.overview.title").value("AI서버 구매"))
+                .andExpect(jsonPath("$.data.result.report.disqualifiers[0].title").value("중소기업"))
+                .andExpect(jsonPath("$.data.result.report.disqualifiers[0].sourceAttachmentIds[0]").value(10))
+                .andExpect(jsonPath("$.data.result.report.evaluation.technicalWeight").value(80))
+                .andExpect(jsonPath("$.data.hasOutdatedResult").value(false));
     }
 
     @Test
     @DisplayName("분석한 적 없는 공고는 latestJob과 result가 null이다")
     void 분석_조회_이력_없음() throws Exception {
         // given
-        given(analysisQueryService.get(7L)).willReturn(new AnalysisDetailResponse(true, null, null));
+        given(analysisQueryService.get(7L)).willReturn(new AnalysisDetailResponse(true, null, null, false));
 
         // when // then
         mockMvc.perform(get("/api/bids/7/analysis").with(authentication(user())))

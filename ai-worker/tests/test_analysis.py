@@ -14,7 +14,7 @@ from anthropic.types import Message
 from sqlalchemy.orm import Session
 
 from app.analysis import service
-from app.analysis.constants import AnalysisFailure
+from app.analysis.constants import PROMPT_VERSION, AnalysisFailure
 from app.analysis.dependencies import get_analysis_context
 from app.config import get_settings
 from app.exceptions import ApiException
@@ -61,9 +61,31 @@ def _message(
     )
 
 
-def _result(summary: str, **lists: list[str]) -> dict:
-    fields = ("qualification_requirements", "required_documents", "risks", "checklist")
-    return {"summary": summary, **{f: lists.get(f, []) for f in fields}}
+def _item(title: str, *sources: int, detail: str = "") -> dict:
+    return {"title": title, "detail": detail, "sources": list(sources or (1,))}
+
+
+def _report(title: str, **fields) -> dict:
+    """Claude가 돌려주는 결과. 지정하지 않은 항목은 비어 있다."""
+    return {
+        "overview": {
+            "title": title,
+            "work": "work description",
+            "amount": None,
+            "period": None,
+            "award_method": None,
+            "participation": None,
+        },
+        "disqualifiers": [],
+        "evaluation": {"technical_weight": None, "price_weight": None, "items": []},
+        "schedule": [],
+        "document_groups": [],
+        "documents_note": None,
+        "burdens": [],
+        "questions": [],
+        "construction_details": [],
+        **fields,
+    }
 
 
 def _connection_error() -> anthropic.APIConnectionError:
@@ -124,12 +146,12 @@ class Fixture:
     def _scalar(self, sql: str, params: tuple = ()):
         return self.conn.execute(sql, params).fetchone()[0]
 
-    def attachment(self, content: bytes | None) -> int:
+    def attachment(self, content: bytes | None, file_name: str = "문서.pdf") -> int:
         """content가 None이면 받지 못한 파일이다."""
         attachment_id = self._scalar(
             "INSERT INTO bid_attachments (bid_notice_id, file_name, is_downloaded, created_at, updated_at)"
-            " VALUES (%s, '문서.pdf', %s, now(), now()) RETURNING id",
-            (self.notice_id, content is not None),
+            " VALUES (%s, %s, %s, now(), now()) RETURNING id",
+            (self.notice_id, file_name, content is not None),
         )
         if content is not None:
             path = f"{self.notice_id}/{attachment_id}.pdf"
@@ -156,14 +178,25 @@ class Fixture:
         self.conn.commit()
         return job_id
 
-    def previous_result(self, summary: str) -> int:
+    def previous_result(self, title: str) -> int:
         """이전에 성공한 분석 결과를 만든다."""
+        job_id = self.job([], status="COMPLETED")
+        self.conn.execute(
+            "INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, report, analyzed_at, created_at,"
+            " updated_at) VALUES (%s, %s, %s::jsonb, now(), now(), now())",
+            (self.notice_id, job_id, json.dumps({"overview": {"title": title}})),
+        )
+        self.conn.commit()
+        return job_id
+
+    def outdated_result(self) -> int:
+        """예전 방식(문서별 요약)으로 만든 결과를 만든다."""
         job_id = self.job([], status="COMPLETED")
         self.conn.execute(
             "INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, summary, qualification_requirements,"
             " required_documents, risks, checklist, analyzed_at, created_at, updated_at)"
-            " VALUES (%s, %s, %s, '[]', '[]', '[]', '[]', now(), now(), now())",
-            (self.notice_id, job_id, summary),
+            " VALUES (%s, %s, '예전 요약', '[]', '[]', '[]', '[]', now(), now(), now())",
+            (self.notice_id, job_id),
         )
         self.conn.commit()
         return job_id
@@ -224,112 +257,179 @@ def _analyze(client, job_id: int):
     return client.post("/analyze", json={"jobId": job_id})
 
 
-def test_analyze_all_documents_succeed_saves_completed_result(client, claude, data):
-    rfp = data.attachment(_document("DOC-RFP"))
-    notice = data.attachment(_document("DOC-NOTICE"))
+def test_analyze_reads_all_documents_in_one_call_and_saves_report(client, claude, data):
+    rfp = data.attachment(_document("DOC-RFP"), "제안요청서.pdf")
+    notice = data.attachment(_document("DOC-NOTICE"), "공고문.pdf")
+    data.attachment(None, "입찰서 양식.hwp")  # 분석 대상이 아닌 첨부
     job_id = data.job([rfp, notice])
     claude.answers["DOC-RFP"] = _message(
-        _result("RFP summary", qualification_requirements=["SW business  registration", "small business"])
-    )
-    claude.answers["DOC-NOTICE"] = _message(
-        _result("notice summary", qualification_requirements=["SW business registration", "local company"]),
-        input_tokens=3000,
-        output_tokens=600,
+        _report(
+            "server purchase",
+            disqualifiers=[_item("small business", 2, 1), _item("SW registration", 2, detail="by 1/7")],
+            evaluation={"technical_weight": 80, "price_weight": 20, "items": [_item("85% cut", 1)]},
+            schedule=[{"when": "1/8 10:00", "title": "deadline", "detail": "", "sources": [2]}],
+            document_groups=[{"stage": "bid", "documents": ["proposal", "price"], "sources": [1, 2]}],
+        ),
+        input_tokens=4000,
+        output_tokens=800,
     )
 
     response = _analyze(client, job_id)
 
     assert response.status_code == 200
     assert response.json() == {"header": {"resultCode": "200", "resultMessage": "성공"}, "data": None}
+    [prompt] = claude.calls  # 문서가 둘이어도 한 번만 호출한다
+    assert '<document number="1" file_name="제안요청서.pdf">' in prompt
+    assert '<document number="2" file_name="공고문.pdf">' in prompt
+    assert "DOC-NOTICE" in prompt
+    assert "<other_files>\n입찰서 양식.hwp\n</other_files>" in prompt
+    assert "<unread_files>" not in prompt
     job = data.job_row(job_id)
     assert job["status"] == "COMPLETED"
     assert job["error_message"] is None
     assert (job["input_tokens"], job["output_tokens"]) == (4000, 800)
     assert job["cost_usd"] == Decimal("0.032000")  # (4000 x $4 + 800 x $20) / 1M
+    assert (job["model"], job["prompt_version"], job["raw_response"]) == (_MODEL, PROMPT_VERSION, None)
     assert job["started_at"] is not None and job["finished_at"] is not None
-    documents = data.documents(job_id)
-    assert [d["status"] for d in documents] == ["SUCCESS", "SUCCESS"]
-    assert documents[0]["model"] == _MODEL
-    assert documents[0]["prompt_version"] == "v1"
-    assert documents[0]["raw_response"] is None
+    assert [d["status"] for d in data.documents(job_id)] == ["SUCCESS", "SUCCESS"]
     result = data.bid_analysis()
     assert result["analysis_job_id"] == job_id
-    assert result["summary"] == "RFP summary"  # 우선순위가 가장 높은 문서의 요약
-    assert result["qualification_requirements"] == [
-        {"text": "SW business registration", "sourceAttachmentIds": [rfp, notice]},
-        {"text": "small business", "sourceAttachmentIds": [rfp]},
-        {"text": "local company", "sourceAttachmentIds": [notice]},
+    report = result["report"]
+    assert report["overview"]["title"] == "server purchase"
+    assert report["disqualifiers"] == [
+        {"title": "small business", "detail": "", "sourceAttachmentIds": [rfp, notice]},
+        {"title": "SW registration", "detail": "by 1/7", "sourceAttachmentIds": [notice]},
+    ]
+    assert report["evaluation"]["technicalWeight"] == 80
+    assert report["schedule"][0] == {
+        "when": "1/8 10:00",
+        "title": "deadline",
+        "detail": "",
+        "sourceAttachmentIds": [notice],
+    }
+    assert report["documentGroups"] == [
+        {"stage": "bid", "documents": ["proposal", "price"], "sourceAttachmentIds": [rfp, notice]}
     ]
 
 
-def test_analyze_some_documents_fail_saves_partial_result_from_succeeded(client, claude, data):
-    api_error = data.attachment(_document("DOC-API-ERROR"))
-    not_downloaded = data.attachment(None)
-    unsupported = data.attachment(b"plain text, not a document format" * 5)
+def test_analyze_some_documents_unreadable_saves_partial_report_from_the_rest(client, claude, data):
+    not_downloaded = data.attachment(None, "공고문.pdf")
+    unsupported = data.attachment(b"plain text, not a document format" * 5, "과업지시서.hwp")
     succeeded = data.attachment(_document("DOC-OK"))
-    job_id = data.job([api_error, not_downloaded, unsupported, succeeded])
-    claude.answers["DOC-API-ERROR"] = _connection_error()
-    claude.answers["DOC-OK"] = _message(_result("ok summary", checklist=["check license"]))
+    job_id = data.job([not_downloaded, unsupported, succeeded])
+    claude.answers["DOC-OK"] = _message(_report("ok", disqualifiers=[_item("license", 1)]))
 
     _analyze(client, job_id)
 
-    job = data.job_row(job_id)
-    assert job["status"] == "PARTIAL"
-    assert (job["input_tokens"], job["output_tokens"]) == (1000, 200)  # 응답을 받은 문서만 과금된다
-    documents = data.documents(job_id)
-    assert [(d["status"], d["error_message"]) for d in documents] == [
-        ("FAILED", AnalysisFailure.CLAUDE_UNAVAILABLE),
+    assert data.job_row(job_id)["status"] == "PARTIAL"
+    assert [(d["status"], d["error_message"]) for d in data.documents(job_id)] == [
         ("FAILED", AnalysisFailure.NOT_DOWNLOADED),
         ("FAILED", ExtractionFailure.UNSUPPORTED_FORMAT),
         ("SUCCESS", None),
     ]
-    result = data.bid_analysis()
-    assert result["summary"] == "ok summary"
-    assert result["checklist"] == [{"text": "check license", "sourceAttachmentIds": [succeeded]}]
+    assert "<unread_files>\n공고문.pdf\n과업지시서.hwp\n</unread_files>" in claude.calls[0]
+    # 문서 번호 1은 첫 번째 대상이 아니라 읽은 문서 중 첫 번째다
+    assert data.bid_analysis()["report"]["disqualifiers"][0]["sourceAttachmentIds"] == [succeeded]
 
 
-def test_analyze_all_documents_fail_keeps_previous_result_and_records_usage(client, claude, data):
-    previous_job = data.previous_result("previous summary")
-    refused = data.attachment(_document("DOC-REFUSED"))
-    too_long = data.attachment(_document("DOC-TOO-LONG"))
-    invalid = data.attachment(_document("DOC-INVALID"))
-    job_id = data.job([refused, too_long, invalid])
-    claude.answers["DOC-REFUSED"] = _message("", stop_reason="refusal", output_tokens=10)
-    claude.answers["DOC-TOO-LONG"] = _message(
-        '{"summary": "cut', stop_reason="max_tokens", output_tokens=16000
-    )
-    claude.answers["DOC-INVALID"] = _message('{"summary": "missing lists"}', output_tokens=50)
+def test_analyze_all_documents_unreadable_fails_without_calling_claude(client, claude, data):
+    previous_job = data.previous_result("previous")
+    job_id = data.job([data.attachment(None), data.attachment(b"not a document" * 10)])
 
     _analyze(client, job_id)
 
     job = data.job_row(job_id)
-    assert job["status"] == "FAILED"
-    assert job["error_message"] == AnalysisFailure.ALL_DOCUMENTS_FAILED
-    assert (job["input_tokens"], job["output_tokens"]) == (3000, 16060)  # 실패해도 사용량은 남는다
-    documents = data.documents(job_id)
-    assert [(d["error_message"], d["raw_response"]) for d in documents] == [
-        (AnalysisFailure.CLAUDE_REFUSED, ""),
-        (AnalysisFailure.RESPONSE_TOO_LONG, '{"summary": "cut'),
-        (AnalysisFailure.INVALID_RESPONSE, '{"summary": "missing lists"}'),
-    ]
+    assert (job["status"], job["error_message"]) == ("FAILED", AnalysisFailure.ALL_DOCUMENTS_FAILED)
+    assert job["cost_usd"] == Decimal("0")
+    assert job["model"] is None
+    assert claude.calls == []
+    assert data.bid_analysis()["analysis_job_id"] == previous_job
+
+
+@pytest.mark.parametrize(
+    ("answer", "failure"),
+    [
+        (_message("", stop_reason="refusal"), AnalysisFailure.CLAUDE_REFUSED),
+        (_message('{"overview": {"ti', stop_reason="max_tokens"), AnalysisFailure.RESPONSE_TOO_LONG),
+        (_message('{"overview": null}'), AnalysisFailure.INVALID_RESPONSE),
+        (
+            _message(_report("no source", burdens=[{"title": "a", "detail": "", "sources": []}])),
+            AnalysisFailure.INVALID_RESPONSE,
+        ),
+        (_message(_report("unknown source", burdens=[_item("a", 2)])), AnalysisFailure.INVALID_SOURCE),
+        (_message(_report("zero source", burdens=[_item("a", 0)])), AnalysisFailure.INVALID_SOURCE),
+    ],
+)
+def test_analyze_unusable_answer_keeps_previous_result_and_records_usage(
+    client, claude, data, answer, failure
+):
+    previous_job = data.previous_result("previous")
+    job_id = data.job([data.attachment(_document("DOC-BAD"))])
+    claude.answers["DOC-BAD"] = answer
+
+    _analyze(client, job_id)
+
+    job = data.job_row(job_id)
+    assert (job["status"], job["error_message"]) == ("FAILED", failure)
+    assert (job["input_tokens"], job["output_tokens"]) == (1000, 200)  # 실패해도 사용량은 남는다
+    assert job["raw_response"] == "".join(block.text for block in answer.content)
+    assert [d["status"] for d in data.documents(job_id)] == ["SUCCESS"]  # 파일은 읽었다
     result = data.bid_analysis()
-    assert (result["analysis_job_id"], result["summary"]) == (previous_job, "previous summary")
+    assert (result["analysis_job_id"], result["report"]["overview"]["title"]) == (previous_job, "previous")
 
 
-def test_analyze_again_replaces_previous_result(client, claude, data):
-    data.previous_result("previous summary")
-    attachment = data.attachment(_document("DOC-NEW"))
-    job_id = data.job([attachment])
-    claude.answers["DOC-NEW"] = _message(_result("new summary"))
+def test_analyze_claude_unavailable_fails_and_keeps_previous_result(client, claude, data):
+    previous_job = data.previous_result("previous")
+    job_id = data.job([data.attachment(_document("DOC-API-ERROR"))])
+    claude.answers["DOC-API-ERROR"] = _connection_error()
+
+    _analyze(client, job_id)
+
+    job = data.job_row(job_id)
+    assert (job["status"], job["error_message"]) == ("FAILED", AnalysisFailure.CLAUDE_UNAVAILABLE)
+    assert job["cost_usd"] == Decimal("0")
+    assert data.bid_analysis()["analysis_job_id"] == previous_job
+
+
+@pytest.mark.parametrize("outdated", [False, True])
+def test_analyze_again_replaces_previous_result(client, claude, data, outdated):
+    if outdated:
+        data.outdated_result()
+    else:
+        data.previous_result("previous")
+    job_id = data.job([data.attachment(_document("DOC-NEW"))])
+    claude.answers["DOC-NEW"] = _message(_report("new"))
+
+    _analyze(client, job_id)
+
+    [result] = data.rows("SELECT * FROM bid_analyses WHERE bid_notice_id = %s", (data.notice_id,))
+    assert (result["analysis_job_id"], result["report"]["overview"]["title"]) == (job_id, "new")
+
+
+def test_analyze_failure_leaves_outdated_result_untouched(client, claude, data):
+    outdated_job = data.outdated_result()
+    job_id = data.job([data.attachment(_document("DOC-API-ERROR"))])
+    claude.answers["DOC-API-ERROR"] = _connection_error()
 
     _analyze(client, job_id)
 
     result = data.bid_analysis()
-    assert (result["analysis_job_id"], result["summary"]) == (job_id, "new summary")
-    assert (
-        data.row("SELECT count(*) AS n FROM bid_analyses WHERE bid_notice_id = %s", (data.notice_id,))["n"]
-        == 1
+    assert (result["analysis_job_id"], result["summary"], result["report"]) == (
+        outdated_job,
+        "예전 요약",
+        None,
     )
+
+
+def test_analyze_superseded_attachments_are_not_listed_as_other_files(client, claude, data):
+    old = data.attachment(None, "이전 차수.pdf")
+    data.conn.execute("UPDATE bid_attachments SET superseded = TRUE WHERE id = %s", (old,))
+    job_id = data.job([data.attachment(_document("DOC-CURRENT"))])
+    claude.answers["DOC-CURRENT"] = _message(_report("current"))
+
+    _analyze(client, job_id)
+
+    assert "<other_files>" not in claude.calls[0]
 
 
 def test_analyze_without_targets_fails(client, claude, data):
@@ -347,11 +447,11 @@ def test_analyze_long_document_is_marked_truncated(client, claude, data):
     claude.context = replace(claude.context, max_document_chars=60)
     attachment = data.attachment(_document("DOC-LONG"))
     job_id = data.job([attachment])
-    claude.answers["DOC-LONG"] = _message(_result("long summary"))
+    claude.answers["DOC-LONG"] = _message(_report("long summary"))
 
     _analyze(client, job_id)
 
-    assert len(claude.calls[0]) < 100  # 상한까지만 보냈다
+    assert len(claude.calls[0]) < 150  # 상한까지만 보냈다
     [document] = data.documents(job_id)
     assert (document["status"], document["is_truncated"]) == ("SUCCESS", True)
 
@@ -373,7 +473,7 @@ def test_analyze_path_outside_storage_is_not_read(client, claude, data):
 def test_analyze_same_job_twice_calls_claude_once(client, claude, data):
     attachment = data.attachment(_document("DOC-ONCE"))
     job_id = data.job([attachment])
-    claude.answers["DOC-ONCE"] = _message(_result("once"))
+    claude.answers["DOC-ONCE"] = _message(_report("once"))
 
     first = _analyze(client, job_id)
     second = _analyze(client, job_id)
@@ -447,7 +547,7 @@ def test_analyze_job_cleaned_up_meanwhile_is_not_overwritten(client, claude, dat
         # 분석하는 동안 Spring Boot가 멈춘 작업으로 보고 실패 처리했다
         data.conn.execute("UPDATE analysis_jobs SET status = 'FAILED' WHERE id = %s", (job_id,))
         data.conn.commit()
-        return _message(_result("late summary"))
+        return _message(_report("late summary"))
 
     claude.answers["DOC-SLOW"] = answer_after_cleanup
 
@@ -458,22 +558,22 @@ def test_analyze_job_cleaned_up_meanwhile_is_not_overwritten(client, claude, dat
     assert data.bid_analysis()["analysis_job_id"] == previous_job
 
 
-def test_analyze_unexpected_error_marks_failed_and_rolls_back(client, claude, data, monkeypatch):
+def test_analyze_unexpected_error_marks_failed_and_records_usage(client, claude, data, monkeypatch):
     attachment = data.attachment(_document("DOC-BOOM"))
     job_id = data.job([attachment])
-    claude.answers["DOC-BOOM"] = _message(_result("summary"))
+    claude.answers["DOC-BOOM"] = _message(_report("summary"))
 
-    def fail(documents):
+    def fail(report, attachment_ids):
         raise RuntimeError("의도한 실패")
 
-    monkeypatch.setattr(service, "merge_results", fail)
+    monkeypatch.setattr(service, "to_stored_report", fail)
 
     _analyze(client, job_id)
 
     job = data.job_row(job_id)
     assert (job["status"], job["error_message"]) == ("FAILED", AnalysisFailure.UNEXPECTED)
     assert job["input_tokens"] == 1000  # 오류 전에 쓴 사용량도 남는다
-    assert data.documents(job_id) == []  # 같은 트랜잭션의 문서별 결과는 되돌려졌다
+    assert data.documents(job_id) == []  # 파일별 기록은 저장되지 않았다
     assert data.bid_analysis() is None
 
 
@@ -489,7 +589,7 @@ def test_analyze_unresolvable_path_fails_only_that_document(client, claude, data
     )
     succeeded = data.attachment(_document("DOC-BESIDE-LOOP"))
     job_id = data.job([looped, succeeded])
-    claude.answers["DOC-BESIDE-LOOP"] = _message(_result("ok summary"))
+    claude.answers["DOC-BESIDE-LOOP"] = _message(_report("ok summary"))
 
     _analyze(client, job_id)
 
@@ -506,7 +606,7 @@ def test_analyze_unexpected_document_error_fails_only_that_document(client, clau
     broken = data.attachment(_document("DOC-BROKEN"))
     succeeded = data.attachment(_document("DOC-BESIDE-BROKEN"))
     job_id = data.job([broken, succeeded])
-    claude.answers["DOC-BESIDE-BROKEN"] = _message(_result("ok summary"))
+    claude.answers["DOC-BESIDE-BROKEN"] = _message(_report("ok summary"))
     original = service.extract_text
 
     def extract_text(path, max_chars):
@@ -520,9 +620,8 @@ def test_analyze_unexpected_document_error_fails_only_that_document(client, clau
 
     job = data.job_row(job_id)
     assert job["status"] == "PARTIAL"
-    assert job["input_tokens"] == 1000  # 다른 문서의 사용량은 남는다
     assert [(d["status"], d["error_message"]) for d in data.documents(job_id)] == [
         ("FAILED", AnalysisFailure.UNEXPECTED),
         ("SUCCESS", None),
     ]
-    assert data.bid_analysis()["summary"] == "ok summary"
+    assert data.bid_analysis()["report"]["overview"]["title"] == "ok summary"

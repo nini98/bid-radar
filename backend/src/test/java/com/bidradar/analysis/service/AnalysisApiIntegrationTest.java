@@ -4,7 +4,7 @@ import com.bidradar.analysis.domain.AnalysisJobStatus;
 import com.bidradar.analysis.domain.DocumentAnalysisStatus;
 import com.bidradar.analysis.dto.response.AnalysisDetailResponse;
 import com.bidradar.analysis.dto.response.AnalysisDocumentResponse;
-import com.bidradar.analysis.dto.response.AnalysisItemResponse;
+import com.bidradar.analysis.dto.response.AnalysisReportResponse;
 import com.bidradar.analysis.dto.response.AnalysisSourceFileResponse;
 import com.bidradar.analysis.dto.response.AnalysisRequestResponse;
 import com.bidradar.analysis.infra.AiWorkerClient;
@@ -171,6 +171,7 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
         assertThat(response.analyzable()).isTrue();
         assertThat(response.latestJob()).isNull();
         assertThat(response.result()).isNull();
+        assertThat(response.hasOutdatedResult()).isFalse();
     }
 
     @Test
@@ -201,7 +202,7 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
         Long jobId = finishedJob("PARTIAL", null, rfp, notice);
         successDocument(jobId, rfp, true);
         failedDocument(jobId, notice, "첨부파일을 받지 못했습니다.");
-        bidAnalysis(jobId, "새 요약", "[{\"text\": \"중소기업\", \"sourceAttachmentIds\": [" + rfp + "]}]");
+        bidAnalysis(jobId, "새 결과", "[{\"title\": \"중소기업\", \"detail\": \"\", \"sourceAttachmentIds\": [" + rfp + "]}]");
 
         // when
         AnalysisDetailResponse response = analysisQueryService.get(noticeId);
@@ -215,14 +216,17 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
                         tuple(rfp, DocumentAnalysisStatus.SUCCESS, null, true),
                         tuple(notice, DocumentAnalysisStatus.FAILED, "첨부파일을 받지 못했습니다.", false));
         assertThat(response.result().jobId()).isEqualTo(jobId);
-        assertThat(response.result().summary()).isEqualTo("새 요약");
-        assertThat(response.result().qualificationRequirements())
-                .containsExactly(new AnalysisItemResponse("중소기업", List.of(rfp)));
-        assertThat(response.result().checklist()).isEmpty();
+        assertThat(response.hasOutdatedResult()).isFalse();
+        assertThat(response.result().report().overview().title()).isEqualTo("새 결과");
+        assertThat(response.result().report().disqualifiers())
+                .containsExactly(new AnalysisReportResponse.Item("중소기업", "", List.of(rfp)));
+        assertThat(response.result().report().burdens()).isEmpty();
         assertThat(response.result().sourceFiles())
                 .extracting(AnalysisSourceFileResponse::attachmentId, AnalysisSourceFileResponse::fileName,
-                        AnalysisSourceFileResponse::superseded)
-                .containsExactly(tuple(rfp, "제안요청서.pdf", false), tuple(notice, "공고문.pdf", false));
+                        AnalysisSourceFileResponse::superseded, AnalysisSourceFileResponse::read,
+                        AnalysisSourceFileResponse::isTruncated)
+                .containsExactly(tuple(rfp, "제안요청서.pdf", false, true, true),
+                        tuple(notice, "공고문.pdf", false, false, false));
     }
 
     @Test
@@ -232,7 +236,7 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
         Long oldRfp = attachment("제안요청서.pdf");
         Long previousJobId = finishedJob("COMPLETED", null, oldRfp);
         successDocument(previousJobId, oldRfp, false);
-        bidAnalysis(previousJobId, "이전 요약", "[]");
+        bidAnalysis(previousJobId, "이전 결과", "[]");
         jdbcTemplate.update("UPDATE bid_attachments SET superseded = TRUE WHERE id = ?", oldRfp);
         Long newRfp = attachment("제안요청서_변경.pdf");
         finishedJob("FAILED", "분석 서버에 연결하지 못했습니다.", newRfp);
@@ -256,12 +260,12 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
         Long oldRfp = attachment("제안요청서.pdf");
         Long previousJobId = finishedJob("COMPLETED", null, oldRfp);
         successDocument(previousJobId, oldRfp, false);
-        bidAnalysis(previousJobId, "이전 요약", "[]");
+        bidAnalysis(previousJobId, "이전 결과", "[]");
         jdbcTemplate.update("UPDATE bid_attachments SET superseded = TRUE WHERE id = ?", oldRfp);
         Long newRfp = attachment("제안요청서_변경.pdf");
         Long newJobId = finishedJob("COMPLETED", null, newRfp);
         successDocument(newJobId, newRfp, false);
-        bidAnalysis(newJobId, "새 요약", "[]");
+        bidAnalysis(newJobId, "새 결과", "[]");
 
         // when
         AnalysisDetailResponse response = analysisQueryService.get(noticeId);
@@ -280,7 +284,7 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
         Long rfp = attachment("제안요청서.pdf");
         Long previousJobId = finishedJob("COMPLETED", null, rfp);
         successDocument(previousJobId, rfp, false);
-        bidAnalysis(previousJobId, "이전 요약", "[]");
+        bidAnalysis(previousJobId, "이전 결과", "[]");
         Long failedJobId = finishedJob("FAILED", "분석 서버에 연결하지 못했습니다.", rfp);
 
         // when
@@ -290,7 +294,29 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
         assertThat(response.latestJob().jobId()).isEqualTo(failedJobId);
         assertThat(response.latestJob().errorMessage()).isEqualTo("분석 서버에 연결하지 못했습니다.");
         assertThat(response.result().jobId()).isEqualTo(previousJobId);
-        assertThat(response.result().summary()).isEqualTo("이전 요약");
+        assertThat(response.result().report().overview().title()).isEqualTo("이전 결과");
+    }
+
+    @Test
+    @DisplayName("예전 방식 결과만 있으면 결과 대신 다시 분석이 필요하다고 알리고, 데이터는 남아 있다")
+    void 예전_방식_결과는_숨기고_알린다() {
+        // given
+        Long rfp = attachment("제안요청서.pdf");
+        Long jobId = finishedJob("COMPLETED", null, rfp);
+        jdbcTemplate.update("""
+                INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, summary, qualification_requirements,
+                    required_documents, risks, checklist, analyzed_at, created_at, updated_at)
+                VALUES (?, ?, '예전 요약', '[]', '[]', '[]', '[]', now(), now(), now())
+                """, noticeId, jobId);
+
+        // when
+        AnalysisDetailResponse response = analysisQueryService.get(noticeId);
+
+        // then
+        assertThat(response.result()).isNull();
+        assertThat(response.hasOutdatedResult()).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT summary FROM bid_analyses WHERE bid_notice_id = ?", String.class, noticeId)).isEqualTo("예전 요약");
     }
 
     @Test
@@ -333,9 +359,8 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
 
     private void successDocument(Long jobId, Long attachmentId, boolean truncated) {
         jdbcTemplate.update("""
-                INSERT INTO document_analyses (analysis_job_id, bid_attachment_id, status, summary,
-                    qualification_requirements, required_documents, risks, checklist, is_truncated, created_at)
-                VALUES (?, ?, 'SUCCESS', '요약', '[]', '[]', '[]', '[]', ?, now())
+                INSERT INTO document_analyses (analysis_job_id, bid_attachment_id, status, is_truncated, created_at)
+                VALUES (?, ?, 'SUCCESS', ?, now())
                 """, jobId, attachmentId, truncated);
     }
 
@@ -346,12 +371,19 @@ class AnalysisApiIntegrationTest extends IntegrationTestBase {
                 """, jobId, attachmentId, errorMessage);
     }
 
-    private void bidAnalysis(Long jobId, String summary, String qualificationRequirements) {
+    private void bidAnalysis(Long jobId, String title, String disqualifiers) {
+        String report = """
+                {"overview": {"title": "%s", "work": "하는 일", "amount": null, "period": null,
+                              "awardMethod": null, "participation": null},
+                 "disqualifiers": %s,
+                 "evaluation": {"technicalWeight": null, "priceWeight": null, "items": []},
+                 "schedule": [], "documentGroups": [], "documentsNote": null,
+                 "burdens": [], "questions": [], "constructionDetails": []}
+                """.formatted(title, disqualifiers);
         jdbcTemplate.update("DELETE FROM bid_analyses WHERE bid_notice_id = ?", noticeId);
         jdbcTemplate.update("""
-                INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, summary, qualification_requirements,
-                    required_documents, risks, checklist, analyzed_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?::jsonb, '[]', '[]', '[]', now(), now(), now())
-                """, noticeId, jobId, summary, qualificationRequirements);
+                INSERT INTO bid_analyses (bid_notice_id, analysis_job_id, report, analyzed_at, created_at, updated_at)
+                VALUES (?, ?, ?::jsonb, now(), now(), now())
+                """, noticeId, jobId, report);
     }
 }

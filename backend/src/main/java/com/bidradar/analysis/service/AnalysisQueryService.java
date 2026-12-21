@@ -1,6 +1,7 @@
 package com.bidradar.analysis.service;
 
 import com.bidradar.analysis.domain.AnalysisJob;
+import com.bidradar.analysis.domain.BidAnalysis;
 import com.bidradar.analysis.domain.DocumentAnalysis;
 import com.bidradar.analysis.dto.response.AnalysisDetailResponse;
 import com.bidradar.analysis.dto.response.AnalysisJobResponse;
@@ -54,20 +55,30 @@ public class AnalysisQueryService {
                 .map(job -> toJobResponse(job, attachmentsById))
                 .orElse(null);
         // 결과의 출처 이름은 결과를 만든 작업이 읽은 파일에서 찾는다. 최근 작업이 실패하면 그 작업의 파일과 다를 수 있다
-        BidAnalysisResponse result = bidAnalysisRepository.findByBidNoticeId(bidNoticeId)
-                .map(analysis -> analysisMapper.toResultResponse(analysis,
-                        analysisJobAttachmentRepository.findByIdAnalysisJobIdOrderByPriority(
-                                analysis.getAnalysisJob().getId()),
-                        attachmentsById))
-                .orElse(null);
-        return new AnalysisDetailResponse(analyzable, latestJob, result);
+        BidAnalysis analysis = bidAnalysisRepository.findByBidNoticeId(bidNoticeId).orElse(null);
+        // report가 없으면 예전 방식 결과다. 새 화면에 맞지 않아 내리지 않고, 있다는 사실만 알린다
+        boolean hasOutdatedResult = analysis != null && analysis.getReport() == null;
+        BidAnalysisResponse result = analysis == null || hasOutdatedResult
+                ? null
+                : toResultResponse(analysis, attachmentsById);
+        return new AnalysisDetailResponse(analyzable, latestJob, result, hasOutdatedResult);
     }
 
     private AnalysisJobResponse toJobResponse(AnalysisJob job, Map<Long, BidAttachment> attachmentsById) {
-        Map<Long, DocumentAnalysis> documents = documentAnalysisRepository.findByAnalysisJobId(job.getId()).stream()
-                .collect(Collectors.toMap(document -> document.getBidAttachment().getId(), Function.identity()));
         return analysisMapper.toJobResponse(job,
                 analysisJobAttachmentRepository.findByIdAnalysisJobIdOrderByPriority(job.getId()),
-                attachmentsById, documents);
+                attachmentsById, findDocuments(job.getId()));
+    }
+
+    private BidAnalysisResponse toResultResponse(BidAnalysis analysis, Map<Long, BidAttachment> attachmentsById) {
+        Long jobId = analysis.getAnalysisJob().getId();
+        return analysisMapper.toResultResponse(analysis,
+                analysisJobAttachmentRepository.findByIdAnalysisJobIdOrderByPriority(jobId),
+                attachmentsById, findDocuments(jobId));
+    }
+
+    private Map<Long, DocumentAnalysis> findDocuments(Long jobId) {
+        return documentAnalysisRepository.findByAnalysisJobId(jobId).stream()
+                .collect(Collectors.toMap(document -> document.getBidAttachment().getId(), Function.identity()));
     }
 }

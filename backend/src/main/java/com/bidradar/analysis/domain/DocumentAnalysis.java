@@ -6,13 +6,11 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 
 /**
- * 첨부파일 하나의 분석 결과. AI Worker만 쓰므로 Spring Boot에서는 읽기 전용이다.
+ * 첨부파일 하나를 읽은 결과(성공·실패, 잘림 여부). 분석 내용은 {@link BidAnalysis}에 있다. AI Worker만 쓰므로 Spring Boot에서는 읽기 전용이다.
  */
 @Getter
 @Entity
@@ -43,36 +41,8 @@ public class DocumentAnalysis {
     @Column(name = "status", nullable = false, length = 20)
     private DocumentAnalysisStatus status;
 
-    @Column(name = "summary", columnDefinition = "TEXT")
-    private String summary;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "qualification_requirements", columnDefinition = "jsonb")
-    private String qualificationRequirements;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "required_documents", columnDefinition = "jsonb")
-    private String requiredDocuments;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "risks", columnDefinition = "jsonb")
-    private String risks;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "checklist", columnDefinition = "jsonb")
-    private String checklist;
-
     @Column(name = "is_truncated", nullable = false)
     private boolean isTruncated;
-
-    @Column(name = "model", length = 100)
-    private String model;
-
-    @Column(name = "prompt_version", length = 20)
-    private String promptVersion;
-
-    @Column(name = "raw_response", columnDefinition = "TEXT")
-    private String rawResponse;
 
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;

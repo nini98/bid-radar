@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from decimal import Decimal
 
 from sqlalchemy import exists, func, select, update
@@ -11,6 +12,17 @@ from app.analysis.models import (
     BidAttachment,
     DocumentAnalysis,
 )
+
+
+@dataclass(frozen=True)
+class ClaudeUsage:
+    """작업에 기록할 Claude 호출 정보. 호출하지 않았으면 기본값이다."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: Decimal = Decimal(0)
+    model: str | None = None
+    prompt_version: str | None = None
 
 
 def exists_job_by_id(db: Session, job_id: int) -> bool:
@@ -36,9 +48,8 @@ def update_job_to_finished(
     job_id: int,
     status: JobStatus,
     error_message: str | None,
-    input_tokens: int,
-    output_tokens: int,
-    cost_usd: Decimal,
+    usage: ClaudeUsage,
+    raw_response: str | None = None,
 ) -> int:
     """분석 중인 작업만 끝낸다. 그 사이 Spring Boot가 멈춘 작업으로 정리했다면 0을 반환한다."""
     result = db.execute(
@@ -47,9 +58,12 @@ def update_job_to_finished(
         .values(
             status=status,
             error_message=error_message,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            cost_usd=cost_usd,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+            cost_usd=usage.cost_usd,
+            model=usage.model,
+            prompt_version=usage.prompt_version,
+            raw_response=raw_response,
             finished_at=func.now(),
             updated_at=func.now(),
         )
@@ -66,6 +80,16 @@ def select_targets_by_job_id(db: Session, job_id: int) -> list[tuple[AnalysisJob
         .order_by(AnalysisJobAttachment.priority)
     )
     return [(target, attachment) for target, attachment in db.execute(stmt)]
+
+
+def select_current_attachments_by_notice_id(db: Session, bid_notice_id: int) -> list[BidAttachment]:
+    """변경공고로 바뀌기 전 차수를 뺀 공고의 첨부파일을 조회한다."""
+    stmt = (
+        select(BidAttachment)
+        .where(BidAttachment.bid_notice_id == bid_notice_id, BidAttachment.superseded.is_(False))
+        .order_by(BidAttachment.id)
+    )
+    return list(db.scalars(stmt))
 
 
 def insert_document_analysis(db: Session, document_analysis: DocumentAnalysis) -> None:
