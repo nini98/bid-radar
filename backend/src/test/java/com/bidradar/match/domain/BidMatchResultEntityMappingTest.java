@@ -112,11 +112,12 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         User user = entityManager.persistAndFlush(User.create("owner4@bidradar.com", "hash", "홍길동"));
         Company company = entityManager.persistAndFlush(Company.create(user, "테스트 회사4"));
 
-        // when // then: status=SUCCESS인데 total_score/grade가 없는 모순된 조합
+        // when // then: status=SUCCESS인데 총점만 있고 등급이 없는 모순된 조합 (점수 없음은 둘 다 null, Issue #92)
         assertThatThrownBy(() -> {
             entityManager.getEntityManager().createNativeQuery(
-                            "INSERT INTO bid_match_results (bid_notice_id, company_id, status, calculated_at, created_at) "
-                                    + "VALUES (:bidNoticeId, :companyId, 'SUCCESS', now(), now())")
+                            "INSERT INTO bid_match_results "
+                                    + "(bid_notice_id, company_id, status, total_score, rule_version, calculated_at, created_at) "
+                                    + "VALUES (:bidNoticeId, :companyId, 'SUCCESS', 70.00, 2, now(), now())")
                     .setParameter("bidNoticeId", bidNotice.getId())
                     .setParameter("companyId", company.getId())
                     .executeUpdate();
@@ -137,11 +138,36 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         assertThatThrownBy(() -> {
             entityManager.getEntityManager().createNativeQuery(
                             "INSERT INTO bid_match_results "
-                                    + "(bid_notice_id, company_id, status, score_tech, calculated_at, created_at) "
-                                    + "VALUES (:bidNoticeId, :companyId, 'FAILED', 20.00, now(), now())")
+                                    + "(bid_notice_id, company_id, status, score_tech, rule_version, calculated_at, created_at) "
+                                    + "VALUES (:bidNoticeId, :companyId, 'FAILED', 20.00, 2, now(), now())")
                     .setParameter("bidNoticeId", bidNotice.getId())
                     .setParameter("companyId", company.getId())
                     .executeUpdate();
         }).isInstanceOf(PersistenceException.class);
+    }
+
+    @Test
+    @DisplayName("채점할 조건이 없는 결과는 SUCCESS에 총점·등급 없이 저장되고 현재 채점 규칙 버전이 남는다")
+    void 점수없음_결과가_SUCCESS로_저장되고_규칙버전이_남는다() {
+        // given
+        BidNotice bidNotice = entityManager.persistAndFlush(
+                BidNotice.create("20250006", "G2B", "테스트 공고6", BidStatus.OPEN));
+        User user = entityManager.persistAndFlush(User.create("owner6@bidradar.com", "hash", "홍길동"));
+        Company company = entityManager.persistAndFlush(Company.create(user, "테스트 회사6"));
+
+        BidMatchResult result = entityManager.persistAndFlush(BidMatchResult.create(
+                bidNotice, company, null, null,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                "[]", "보유 기술 태그 미설정", LocalDateTime.now()));
+
+        // when
+        entityManager.clear();
+        BidMatchResult found = entityManager.find(BidMatchResult.class, result.getId());
+
+        // then
+        assertThat(found.getStatus()).isEqualTo(BidMatchResultStatus.SUCCESS);
+        assertThat(found.getTotalScore()).isNull();
+        assertThat(found.getGrade()).isNull();
+        assertThat(found.getRuleVersion()).isEqualTo(MatchRuleVersion.CURRENT);
     }
 }

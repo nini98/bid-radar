@@ -22,10 +22,10 @@ public class BudgetRangeRule implements ScoreRule {
         Long budget = bid.getBudget();
 
         if (budgetMin == null && budgetMax == null) {
-            return new ScoreResult(RULE_NAME, MAX_SCORE, MAX_SCORE, "선호 예산 범위 미설정", List.of());
+            return ScoreResult.excluded(RULE_NAME, "선호 예산 범위 미설정");
         }
         if (budget == null) {
-            return new ScoreResult(RULE_NAME, MAX_SCORE, MAX_SCORE, "공고 예산 정보 없음", List.of());
+            return ScoreResult.excluded(RULE_NAME, "공고 예산 정보 없음");
         }
 
         boolean belowMin = budgetMin != null && budget < budgetMin;

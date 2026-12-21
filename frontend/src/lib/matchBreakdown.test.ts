@@ -59,4 +59,22 @@ describe('getMatchBreakdown', () => {
   it('항목 목록이 비면 null이라 사유 문장을 대신 보여준다', () => {
     expect(getMatchBreakdown([], 60)).toBeNull();
   });
+
+  it('총점이 있으면 점수 없음이 아니다', () => {
+    expect(getMatchBreakdown(ALL_RULES, 60)?.noScore).toBe(false);
+  });
+
+  it('채점할 조건이 없어 총점이 없으면 점수 없음으로 표시하고 항목은 모두 보여준다', () => {
+    const rules = [
+      rule('techTagMatch', 0, 0, '보유 기술 태그 미설정'),
+      rule('budgetRange', 0, 0, '공고 예산 정보 없음'),
+      rule('regionRestriction', 5, 5, '참가 가능 지역'),
+    ];
+
+    const breakdown = getMatchBreakdown(rules, null);
+
+    expect(breakdown?.noScore).toBe(true);
+    expect(breakdown?.rows.map((row) => row.scoreText)).toEqual(['채점 제외', '채점 제외', '5 / 5점']);
+    expect(breakdown?.rows[1].reason).toBe('공고 예산 정보 없음');
+  });
 });

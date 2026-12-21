@@ -15,6 +15,9 @@ public class TechTagMatchRule implements ScoreRule {
 
     @Override
     public ScoreResult calculate(BidNotice bid, Company company, CompanyProfileContext profile) {
+        if (profile.techTagNames() == null || profile.techTagNames().isEmpty()) {
+            return ScoreResult.excluded(RULE_NAME, "보유 기술 태그 미설정");
+        }
         String searchText = buildSearchText(bid);
         List<String> matched = profile.techTagNames().stream()
                 .filter(keyword -> KeywordMatcher.contains(searchText, keyword))

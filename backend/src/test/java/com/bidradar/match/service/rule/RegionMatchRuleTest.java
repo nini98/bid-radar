@@ -16,8 +16,8 @@ class RegionMatchRuleTest {
     private final RegionMatchRule rule = new RegionMatchRule();
 
     @Test
-    @DisplayName("선호 지역이 미설정이면 만점을 받는다")
-    void 선호지역_미설정시_만점() {
+    @DisplayName("선호 지역이 미설정이면 채점에서 제외된다")
+    void 선호지역_미설정시_채점제외() {
         // given
         BidNotice bid = bidNotice("서울특별시");
         CompanyProfileContext profile = profile(List.of());
@@ -26,12 +26,14 @@ class RegionMatchRuleTest {
         ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
 
         // then
-        assertThat(result.score()).isEqualTo(10);
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("선호 지역 미설정");
     }
 
     @Test
-    @DisplayName("공고 지역 정보가 없으면 만점을 받는다")
-    void 공고지역없으면_만점() {
+    @DisplayName("공고 지역 정보가 없으면 채점에서 제외된다")
+    void 공고지역없으면_채점제외() {
         // given
         BidNotice bid = bidNotice(null);
         CompanyProfileContext profile = profile(List.of("서울특별시"));
@@ -40,7 +42,9 @@ class RegionMatchRuleTest {
         ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
 
         // then
-        assertThat(result.score()).isEqualTo(10);
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("공고 지역 정보 없음");
     }
 
     @Test

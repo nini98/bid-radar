@@ -32,22 +32,17 @@ import com.bidradar.company.repository.CompanyLicenseRepository;
 import com.bidradar.company.repository.CompanyProjectExperienceRepository;
 import com.bidradar.company.repository.CompanyRepository;
 import com.bidradar.company.repository.CompanyTechTagRepository;
-import com.bidradar.match.domain.MatchCalculationStatus;
 import com.bidradar.match.event.MatchRecalculationRequestedEvent;
-import com.bidradar.match.repository.MatchCalculationStatusRepository;
+import com.bidradar.match.service.MatchCalculationStatusCoordinator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -66,7 +61,7 @@ public class CompanyProfileService {
     private final UserRepository userRepository;
     private final CodeMapper codeMapper;
     private final CompanyProfileMapper companyProfileMapper;
-    private final MatchCalculationStatusRepository matchCalculationStatusRepository;
+    private final MatchCalculationStatusCoordinator matchCalculationStatusCoordinator;
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
@@ -107,19 +102,8 @@ public class CompanyProfileService {
     }
 
     private String acquireCalculationLock(Company company) {
-        String newToken = UUID.randomUUID().toString();
-        Optional<MatchCalculationStatus> existing = matchCalculationStatusRepository.findByCompanyId(company.getId());
-        if (existing.isEmpty()) {
-            matchCalculationStatusRepository.save(MatchCalculationStatus.start(company, newToken));
-            return newToken;
-        }
-
-        Instant staleBefore = Instant.now().minus(Duration.ofMinutes(MatchCalculationStatus.LOCK_STALE_MINUTES));
-        int acquired = matchCalculationStatusRepository.acquireLock(existing.get().getId(), staleBefore, newToken);
-        if (acquired == 0) {
-            throw new ApiException(ResultCode.MATCH_CALCULATION_IN_PROGRESS);
-        }
-        return newToken;
+        return matchCalculationStatusCoordinator.tryAcquireLock(company)
+                .orElseThrow(() -> new ApiException(ResultCode.MATCH_CALCULATION_IN_PROGRESS));
     }
 
     private List<TechTag> validateTechTags(List<Long> techTagIds) {

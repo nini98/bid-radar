@@ -241,6 +241,44 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("점수 없음(SUCCESS, 총점·등급 null)은 목록에 그대로 나오고, 점수순에서 맨 뒤이며 등급 필터에는 걸리지 않는다")
+    void 점수없음은_점수순_맨뒤이고_등급필터에_안걸린다() {
+        // given: 점수 없음 공고가 가장 최근 공고여도 점수순에서는 뒤로 간다
+        LocalDateTime now = LocalDateTime.now();
+        BidNotice highBid = entityManager.persistAndFlush(createBid("20250121", now.minusDays(2)));
+        BidNotice lowBid = entityManager.persistAndFlush(createBid("20250122", now.minusDays(1)));
+        BidNotice noScoreBid = entityManager.persistAndFlush(createBid("20250123", now));
+        Company company = createCompany("owner-noscore@bidradar.com");
+        entityManager.persistAndFlush(BidMatchResult.create(
+                highBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
+                null, null, null, null, null, null, now));
+        entityManager.persistAndFlush(BidMatchResult.create(
+                lowBid, company, new BigDecimal("40.00"), MatchGrade.NEED_REVIEW,
+                null, null, null, null, null, null, now));
+        entityManager.persistAndFlush(BidMatchResult.create(
+                noScoreBid, company, null, null,
+                null, null, null, null, null, null, now));
+        entityManager.clear();
+
+        // when
+        Page<BidNoticeSummaryResponse> byScore = bidNoticeRepository.search(new BidSearchCondition(
+                null, null, null, null, null, null, company.getId(), BidSortType.SCORE), PageRequest.of(0, 20));
+        Page<BidNoticeSummaryResponse> needReview = bidNoticeRepository.search(new BidSearchCondition(
+                null, null, null, null, null, MatchGrade.NEED_REVIEW, company.getId(), BidSortType.LATEST),
+                PageRequest.of(0, 20));
+
+        // then
+        assertThat(byScore.getContent()).extracting(BidNoticeSummaryResponse::id)
+                .containsExactly(highBid.getId(), lowBid.getId(), noScoreBid.getId());
+        BidNoticeSummaryResponse noScore = byScore.getContent().get(2);
+        assertThat(noScore.matchResult()).isNotNull();
+        assertThat(noScore.matchResult().status()).isEqualTo(BidMatchResultStatus.SUCCESS);
+        assertThat(noScore.matchResult().totalScore()).isNull();
+        assertThat(noScore.matchResult().displayText()).isNull();
+        assertThat(needReview.getContent()).extracting(BidNoticeSummaryResponse::id).containsExactly(lowBid.getId());
+    }
+
+    @Test
     @DisplayName("시·도로 검색하면 시·도만 적힌 공고와 그 시·도의 시·군·구 공고가 나오고, 다른 시·도와 지역이 빈 공고는 빠진다")
     void 시도로_검색하면_시군구_공고도_나온다() {
         // given

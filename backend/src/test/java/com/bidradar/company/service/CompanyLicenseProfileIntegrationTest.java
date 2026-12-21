@@ -12,6 +12,8 @@ import com.bidradar.company.dto.response.CompanyProfileResponse;
 import com.bidradar.company.repository.CompanyLicenseRepository;
 import com.bidradar.config.JpaConfig;
 import com.bidradar.match.repository.MatchCalculationStatusRepository;
+import com.bidradar.match.service.MatchCalculationService;
+import com.bidradar.match.service.MatchCalculationStatusCoordinator;
 import com.bidradar.support.IntegrationTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +23,7 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
 
@@ -32,7 +35,7 @@ import static org.assertj.core.api.Assertions.tuple;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({CompanyProfileService.class, CodeMapperImpl.class, CompanyProfileMapperImpl.class,
-        JpaConfig.class, ClockConfig.class})
+        MatchCalculationStatusCoordinator.class, JpaConfig.class, ClockConfig.class})
 class CompanyLicenseProfileIntegrationTest extends IntegrationTestBase {
 
     @Autowired
@@ -46,6 +49,10 @@ class CompanyLicenseProfileIntegrationTest extends IntegrationTestBase {
 
     @Autowired
     TestEntityManager entityManager;
+
+    // 재계산 잠금을 얻는 coordinator가 의존한다. 이 테스트는 계산을 하지 않는다
+    @MockitoBean
+    MatchCalculationService matchCalculationService;
 
     private Long userId;
 

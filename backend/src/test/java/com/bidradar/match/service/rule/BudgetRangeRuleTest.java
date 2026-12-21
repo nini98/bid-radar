@@ -16,8 +16,8 @@ class BudgetRangeRuleTest {
     private final BudgetRangeRule rule = new BudgetRangeRule();
 
     @Test
-    @DisplayName("선호 예산 범위가 미설정이면 만점을 받는다")
-    void 선호예산_미설정시_만점() {
+    @DisplayName("선호 예산 범위가 미설정이면 채점에서 제외된다")
+    void 선호예산_미설정시_채점제외() {
         // given
         BidNotice bid = bidNotice(50_000_000L);
         CompanyProfileContext profile = profile(null, null);
@@ -26,12 +26,14 @@ class BudgetRangeRuleTest {
         ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
 
         // then
-        assertThat(result.score()).isEqualTo(15);
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("선호 예산 범위 미설정");
     }
 
     @Test
-    @DisplayName("공고 예산 정보가 없으면 만점을 받는다")
-    void 공고예산없으면_만점() {
+    @DisplayName("공고 예산 정보가 없으면 채점에서 제외된다")
+    void 공고예산없으면_채점제외() {
         // given
         BidNotice bid = bidNotice(null);
         CompanyProfileContext profile = profile(10_000_000L, 100_000_000L);
@@ -40,7 +42,9 @@ class BudgetRangeRuleTest {
         ScoreResult result = rule.calculate(bid, RuleTestFixtures.company(), profile);
 
         // then
-        assertThat(result.score()).isEqualTo(15);
+        assertThat(result.score()).isZero();
+        assertThat(result.maxScore()).isZero();
+        assertThat(result.reason()).isEqualTo("공고 예산 정보 없음");
     }
 
     @Test

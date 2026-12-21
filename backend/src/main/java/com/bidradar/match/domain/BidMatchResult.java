@@ -39,14 +39,14 @@ public class BidMatchResult {
             foreignKey = @ForeignKey(name = "fk_bid_match_results_company"))
     private Company company;
 
-    // status=FAILED일 때는 null (Issue #40) — DB 제약(V15의 ck_bid_match_results_status_consistency)과
+    // status=FAILED일 때, 그리고 채점할 조건이 없어 "점수 없음"일 때(Issue #92) null — DB 제약(V15의 ck_bid_match_results_status_consistency)과
     // 반드시 일치해야 한다. nullable=false로 두면 hibernate.check_nullability 활성 환경에서
     // FAILED 저장 시 flush 단계에서 PropertyValueException이 발생한다 (Codex 리뷰).
     @Column(name = "total_score", precision = 5, scale = 2)
     private BigDecimal totalScore;
 
     @Enumerated(EnumType.STRING)
-    // status=FAILED일 때는 null (Issue #40) — 위 total_score와 동일한 이유.
+    // total_score와 함께 null (FAILED, 점수 없음) — 위 total_score와 동일한 이유.
     @Column(name = "grade", length = 20)
     private MatchGrade grade;
 
@@ -79,6 +79,10 @@ public class BidMatchResult {
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
+    /** 이 결과를 계산한 채점 규칙 버전 (Issue #92). 성공·실패 모두 계산 시점의 현재 버전을 남긴다 */
+    @Column(name = "rule_version", nullable = false)
+    private int ruleVersion;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -108,6 +112,7 @@ public class BidMatchResult {
         result.calculatedAt = calculatedAt;
         result.status = BidMatchResultStatus.SUCCESS;
         result.errorMessage = null;
+        result.ruleVersion = MatchRuleVersion.CURRENT;
         return result;
     }
 
@@ -122,6 +127,7 @@ public class BidMatchResult {
         result.calculatedAt = calculatedAt;
         result.status = BidMatchResultStatus.FAILED;
         result.errorMessage = errorMessage;
+        result.ruleVersion = MatchRuleVersion.CURRENT;
         return result;
     }
 
@@ -145,6 +151,7 @@ public class BidMatchResult {
         this.calculatedAt = calculatedAt;
         this.status = BidMatchResultStatus.SUCCESS;
         this.errorMessage = null;
+        this.ruleVersion = MatchRuleVersion.CURRENT;
     }
 
     /** 이 시각 이후에 시작한 계산이 성공해 저장한 결과인지. 그보다 먼저 시작해 실패한 계산이 덮지 않는다 (Issue #53) */
@@ -168,5 +175,6 @@ public class BidMatchResult {
         this.calculatedAt = calculatedAt;
         this.status = BidMatchResultStatus.FAILED;
         this.errorMessage = errorMessage;
+        this.ruleVersion = MatchRuleVersion.CURRENT;
     }
 }
