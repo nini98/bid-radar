@@ -6,10 +6,12 @@ import com.bidradar.bid.dto.query.BidSortType;
 import com.bidradar.bid.dto.response.BidNoticeSummaryResponse;
 import com.bidradar.bid.dto.response.MatchResultSummaryResponse;
 import com.bidradar.common.region.RegionNames;
+import com.bidradar.match.domain.EligibilityStatus;
 import com.bidradar.match.domain.QBidMatchResult;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Projections;
+import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -50,7 +52,8 @@ public class BidNoticeRepositoryImpl implements BidNoticeRepositoryCustom {
                         Projections.constructor(MatchResultSummaryResponse.class,
                                 matchResult.status,
                                 matchResult.totalScore,
-                                matchResult.grade
+                                matchResult.grade,
+                                matchResult.eligibility
                         )
                 ))
                 .from(bid)
@@ -135,6 +138,14 @@ public class BidNoticeRepositoryImpl implements BidNoticeRepositoryCustom {
         if (condition.grade() != null) {
             builder.and(matchResult.grade.eq(condition.grade()));
         }
+        if (condition.eligibility() != null) {
+            builder.and(switch (condition.eligibility()) {
+                case ELIGIBLE_ONLY -> matchResult.eligibility.eq(EligibilityStatus.ELIGIBLE);
+                // 판정이 없는 공고(계산 전·실패)는 불가라고 확인된 것이 아니므로 남긴다
+                case EXCLUDE_INELIGIBLE -> matchResult.eligibility.isNull()
+                        .or(matchResult.eligibility.ne(EligibilityStatus.INELIGIBLE));
+            });
+        }
         return builder;
     }
 
@@ -148,10 +159,18 @@ public class BidNoticeRepositoryImpl implements BidNoticeRepositoryCustom {
         return builder;
     }
 
+    /** 참가 불가는 점수와 관계없이 맨 뒤로 보낸다 (Issue #92) */
+    private static OrderSpecifier<Integer> ineligibleLast() {
+        return new CaseBuilder()
+                .when(matchResult.eligibility.eq(EligibilityStatus.INELIGIBLE)).then(1)
+                .otherwise(0)
+                .asc();
+    }
+
     private OrderSpecifier<?>[] orderBy(BidSortType sort) {
         return switch (sort) {
             case DEADLINE -> new OrderSpecifier<?>[]{bid.bidDeadline.asc()};
-            case SCORE -> new OrderSpecifier<?>[]{matchResult.totalScore.desc().nullsLast(), bid.publishedAt.desc(), bid.id.desc()};
+            case SCORE -> new OrderSpecifier<?>[]{ineligibleLast(), matchResult.totalScore.desc().nullsLast(), bid.publishedAt.desc(), bid.id.desc()};
             case LATEST -> new OrderSpecifier<?>[]{bid.publishedAt.desc()};
         };
     }

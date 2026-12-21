@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { BidNoticeSummary } from '../../types/bid';
 import { formatBudget, formatDate } from '../../lib/format';
+import EligibilityBadge from './EligibilityBadge';
 import MatchBadge from './MatchBadge';
 
 interface Props {
@@ -20,6 +21,7 @@ export default function BidCard({ bid }: Props) {
           {bid.title}
         </h3>
         <div className="flex shrink-0 items-center gap-1.5">
+          <EligibilityBadge status={bid.matchResult?.eligibility} />
           <MatchBadge matchResult={bid.matchResult} />
           <span className={`text-xs font-semibold px-2 py-0.5 rounded ${dDayStyle(dDay)}`}>
             {dDay !== null ? (dDay === 0 ? 'D-Day' : dDay < 0 ? `D${dDay}` : `D+${dDay}`) : '-'}

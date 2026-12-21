@@ -45,6 +45,7 @@ public class BidNoticeService {
                 condition.budgetMax(),
                 condition.deadlineDays(),
                 condition.grade(),
+                condition.eligibility(),
                 companyId,
                 condition.sort()
         );

@@ -88,7 +88,8 @@ public class MatchCalculationService {
                     existing.update(
                             result.totalScore(), result.grade(),
                             result.scoreTech(), result.scoreRegion(), result.scoreBudget(), result.scoreBusiness(),
-                            result.matchedKeywords(), result.scoreReason(), now
+                            result.matchedKeywords(), result.scoreReason(),
+                            result.eligibility(), result.eligibilityChecks(), now
                     );
                     return existing;
                 })
@@ -96,7 +97,8 @@ public class MatchCalculationService {
                         currentBid, currentCompany,
                         result.totalScore(), result.grade(),
                         result.scoreTech(), result.scoreRegion(), result.scoreBudget(), result.scoreBusiness(),
-                        result.matchedKeywords(), result.scoreReason(), now
+                        result.matchedKeywords(), result.scoreReason(),
+                        result.eligibility(), result.eligibilityChecks(), now
                 ));
         bidMatchResultRepository.save(matchResult);
     }

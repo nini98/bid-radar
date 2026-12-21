@@ -44,7 +44,7 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
                 new BigDecimal("85.50"), MatchGrade.STRONG_REVIEW,
                 new BigDecimal("40.00"), new BigDecimal("20.00"),
                 new BigDecimal("15.00"), new BigDecimal("10.50"),
-                "[\"백엔드 개발\", \"서울\"]", "기술 태그와 지역 조건이 일치합니다.", LocalDateTime.now()));
+                "[\"백엔드 개발\", \"서울\"]", "기술 태그와 지역 조건이 일치합니다.", EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
 
         // when
         entityManager.clear();
@@ -56,6 +56,8 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         assertThat(found.getTotalScore()).isEqualByComparingTo("85.50");
         assertThat(found.getGrade()).isEqualTo(MatchGrade.STRONG_REVIEW);
         assertThat(found.getMatchedKeywords()).isEqualTo("[\"백엔드 개발\", \"서울\"]");
+        assertThat(found.getEligibility()).isEqualTo(EligibilityStatus.ELIGIBLE);
+        assertThat(found.getEligibilityChecks()).isEqualTo("[]");
     }
 
     @Test
@@ -69,13 +71,13 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         entityManager.persistAndFlush(BidMatchResult.create(
                 bidNotice, company,
                 new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
 
         // when // then
         assertThatThrownBy(() -> entityManager.persistAndFlush(BidMatchResult.create(
                 bidNotice, company,
                 new BigDecimal("72.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, LocalDateTime.now())))
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now())))
                 .isInstanceOf(PersistenceException.class);
     }
 
@@ -116,8 +118,8 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         assertThatThrownBy(() -> {
             entityManager.getEntityManager().createNativeQuery(
                             "INSERT INTO bid_match_results "
-                                    + "(bid_notice_id, company_id, status, total_score, rule_version, calculated_at, created_at) "
-                                    + "VALUES (:bidNoticeId, :companyId, 'SUCCESS', 70.00, 2, now(), now())")
+                                    + "(bid_notice_id, company_id, status, total_score, eligibility, eligibility_checks, rule_version, calculated_at, created_at) "
+                                    + "VALUES (:bidNoticeId, :companyId, 'SUCCESS', 70.00, 'ELIGIBLE', '[]', 3, now(), now())")
                     .setParameter("bidNoticeId", bidNotice.getId())
                     .setParameter("companyId", company.getId())
                     .executeUpdate();
@@ -139,7 +141,7 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
             entityManager.getEntityManager().createNativeQuery(
                             "INSERT INTO bid_match_results "
                                     + "(bid_notice_id, company_id, status, score_tech, rule_version, calculated_at, created_at) "
-                                    + "VALUES (:bidNoticeId, :companyId, 'FAILED', 20.00, 2, now(), now())")
+                                    + "VALUES (:bidNoticeId, :companyId, 'FAILED', 20.00, 3, now(), now())")
                     .setParameter("bidNoticeId", bidNotice.getId())
                     .setParameter("companyId", company.getId())
                     .executeUpdate();
@@ -158,7 +160,7 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         BidMatchResult result = entityManager.persistAndFlush(BidMatchResult.create(
                 bidNotice, company, null, null,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                "[]", "보유 기술 태그 미설정", LocalDateTime.now()));
+                "[]", "보유 기술 태그 미설정", EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
 
         // when
         entityManager.clear();
@@ -169,5 +171,32 @@ class BidMatchResultEntityMappingTest extends IntegrationTestBase {
         assertThat(found.getTotalScore()).isNull();
         assertThat(found.getGrade()).isNull();
         assertThat(found.getRuleVersion()).isEqualTo(MatchRuleVersion.CURRENT);
+    }
+
+    @Test
+    @DisplayName("현재 버전의 성공 결과에 참가 자격 판정이 없으면 거부하고, 버전 2 이하는 재계산 전이라 허용한다")
+    void 현재버전_성공결과는_참가자격_판정이_있어야_한다() {
+        // given
+        BidNotice bidNotice = entityManager.persistAndFlush(
+                BidNotice.create("20250007", "G2B", "테스트 공고7", BidStatus.OPEN));
+        User user = entityManager.persistAndFlush(User.create("owner7@bidradar.com", "hash", "홍길동"));
+        Company company = entityManager.persistAndFlush(Company.create(user, "테스트 회사7"));
+
+        // when // then
+        assertThat(insertWithoutEligibility(bidNotice, company, 2)).isEqualTo(1);
+        entityManager.getEntityManager().createNativeQuery("DELETE FROM bid_match_results").executeUpdate();
+        assertThatThrownBy(() -> insertWithoutEligibility(bidNotice, company, 3))
+                .isInstanceOf(PersistenceException.class);
+    }
+
+    private int insertWithoutEligibility(BidNotice bidNotice, Company company, int ruleVersion) {
+        return entityManager.getEntityManager().createNativeQuery(
+                        "INSERT INTO bid_match_results "
+                                + "(bid_notice_id, company_id, status, rule_version, calculated_at, created_at) "
+                                + "VALUES (:bidNoticeId, :companyId, 'SUCCESS', :ruleVersion, now(), now())")
+                .setParameter("bidNoticeId", bidNotice.getId())
+                .setParameter("companyId", company.getId())
+                .setParameter("ruleVersion", ruleVersion)
+                .executeUpdate();
     }
 }

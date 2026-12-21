@@ -94,10 +94,12 @@ class MatchRuleVersionRecalculationIntegrationTest extends IntegrationTestBase {
         assertThat(countByVersion(oldCompany.getId(), 1)).isZero();
         assertThat(countByVersion(oldCompany.getId(), MatchRuleVersion.CURRENT)).isGreaterThanOrEqualTo(BID_COUNT);
         assertThat(calculationStatus(oldCompany.getId())).isEqualTo("DONE");
-        // 프로필이 비어 채점할 조건이 없으므로 "점수 없음"(SUCCESS, 총점·등급 null)으로 바뀐다
+        // 프로필이 비어 채점할 조건이 없으므로 "점수 없음"(SUCCESS, 총점·등급 null)으로 바뀌고,
+        // 공고의 참가 자격 정보를 받지 못한 상태라 자격은 "확인 필요"가 채워진다
         assertThat(jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM bid_match_results
                 WHERE company_id = ? AND status = 'SUCCESS' AND total_score IS NULL AND grade IS NULL
+                  AND eligibility = 'NEEDS_CHECK' AND jsonb_array_length(eligibility_checks) = 2
                 """, Integer.class, oldCompany.getId())).isGreaterThanOrEqualTo(BID_COUNT);
 
         assertThat(calculationStatus(currentCompany.getId())).isNull();
@@ -139,9 +141,10 @@ class MatchRuleVersionRecalculationIntegrationTest extends IntegrationTestBase {
     private void insertResult(Long bidId, Long companyId, int ruleVersion) {
         jdbcTemplate.update("""
                 INSERT INTO bid_match_results (bid_notice_id, company_id, total_score, grade, status, rule_version,
-                    calculated_at, created_at)
-                VALUES (?, ?, 50.00, 'NEED_REVIEW', 'SUCCESS', ?, now(), now())
-                """, bidId, companyId, ruleVersion);
+                    eligibility, eligibility_checks, calculated_at, created_at)
+                VALUES (?, ?, 50.00, 'NEED_REVIEW', 'SUCCESS', ?, ?, ?::jsonb, now(), now())
+                """, bidId, companyId, ruleVersion,
+                ruleVersion < 3 ? null : "ELIGIBLE", ruleVersion < 3 ? null : "[]");
     }
 
     private Integer countByVersion(Long companyId, int ruleVersion) {

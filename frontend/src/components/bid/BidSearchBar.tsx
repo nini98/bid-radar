@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BidSortType, MatchGrade } from '../../types/bid';
+import type { BidSortType, EligibilityFilter, MatchGrade } from '../../types/bid';
 import { REGIONS } from '../../constants/region';
 
 interface Props {
@@ -7,10 +7,12 @@ interface Props {
   sort: BidSortType;
   region: string;
   grade: MatchGrade | '';
+  eligibility: EligibilityFilter | '';
   onKeywordChange: (v: string) => void;
   onSortChange: (v: BidSortType) => void;
   onRegionChange: (v: string) => void;
   onGradeChange: (v: MatchGrade | '') => void;
+  onEligibilityChange: (v: EligibilityFilter | '') => void;
   onSearch: () => void;
 }
 
@@ -27,7 +29,25 @@ const GRADE_OPTIONS: { label: string; value: MatchGrade | '' }[] = [
   { label: '검토 필요', value: 'NEED_REVIEW' },
 ];
 
-export default function BidSearchBar({ keyword, sort, region, grade, onKeywordChange, onSortChange, onRegionChange, onGradeChange, onSearch }: Props) {
+const ELIGIBILITY_OPTIONS: { label: string; value: EligibilityFilter | '' }[] = [
+  { label: '전체 자격', value: '' },
+  { label: '참가 가능만', value: 'ELIGIBLE_ONLY' },
+  { label: '참가 불가 제외', value: 'EXCLUDE_INELIGIBLE' },
+];
+
+export default function BidSearchBar({
+  keyword,
+  sort,
+  region,
+  grade,
+  eligibility,
+  onKeywordChange,
+  onSortChange,
+  onRegionChange,
+  onGradeChange,
+  onEligibilityChange,
+  onSearch,
+}: Props) {
   const [inputValue, setInputValue] = useState(keyword);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -74,6 +94,17 @@ export default function BidSearchBar({ keyword, sort, region, grade, onKeywordCh
           className="text-sm border border-gray-200 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-400"
         >
           {GRADE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+
+        <select
+          aria-label="참가 자격"
+          value={eligibility}
+          onChange={(e) => onEligibilityChange(e.target.value as EligibilityFilter | '')}
+          className="text-sm border border-gray-200 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-400"
+        >
+          {ELIGIBILITY_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>

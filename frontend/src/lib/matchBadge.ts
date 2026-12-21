@@ -8,6 +8,8 @@ export function isNoScore(matchResult: MatchResultSummary | null): boolean {
 export function matchBadgeStyle(matchResult: MatchResultSummary | null): string {
   if (!matchResult) return 'bg-gray-50 text-gray-400';
   if (matchResult.status === 'FAILED') return 'bg-red-50 text-red-500';
+  // 참가할 수 없는 공고가 초록·주황이면 추천으로 오해하므로 점수가 높아도 회색으로 둔다 (Issue #92)
+  if (matchResult.eligibility === 'INELIGIBLE') return 'bg-gray-50 text-gray-400';
   if (matchResult.totalScore !== null && matchResult.totalScore >= 80) return 'bg-green-50 text-green-600';
   if (matchResult.totalScore !== null && matchResult.totalScore >= 60) return 'bg-orange-50 text-orange-500';
   return 'bg-gray-50 text-gray-400';

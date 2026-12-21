@@ -1,5 +1,7 @@
 package com.bidradar.bid.repository;
 
+import com.bidradar.bid.dto.query.EligibilityFilter;
+import com.bidradar.match.domain.EligibilityStatus;
 import com.bidradar.auth.domain.User;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.bid.dto.query.BidSortType;
@@ -24,6 +26,7 @@ import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,11 +50,11 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         entityManager.persistAndFlush(BidMatchResult.create(
                 bid, company, new BigDecimal("85.00"), MatchGrade.STRONG_REVIEW,
                 new BigDecimal("40.00"), new BigDecimal("20.00"), new BigDecimal("15.00"), new BigDecimal("10.00"),
-                "[\"백엔드\"]", "기술 태그 일치", LocalDateTime.now()));
+                "[\"백엔드\"]", "기술 태그 일치", EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
-                null, null, null, null, null, null, company.getId(), BidSortType.LATEST);
+                null, null, null, null, null, null, null, company.getId(), BidSortType.LATEST);
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(condition, PageRequest.of(0, 20));
@@ -73,11 +76,11 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner2@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 bid, company, new BigDecimal("85.00"), MatchGrade.STRONG_REVIEW,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
-                null, null, null, null, null, null, null, BidSortType.LATEST);
+                null, null, null, null, null, null, null, null, BidSortType.LATEST);
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(condition, PageRequest.of(0, 20));
@@ -99,7 +102,7 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
-                null, null, null, null, null, null, company.getId(), BidSortType.LATEST);
+                null, null, null, null, null, null, null, company.getId(), BidSortType.LATEST);
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(condition, PageRequest.of(0, 20));
@@ -121,14 +124,14 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner3@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 strongBid, company, new BigDecimal("90.00"), MatchGrade.STRONG_REVIEW,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.persistAndFlush(BidMatchResult.create(
                 recommendedBid, company, new BigDecimal("65.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
-                null, null, null, null, null, MatchGrade.STRONG_REVIEW, company.getId(), BidSortType.LATEST);
+                null, null, null, null, null, MatchGrade.STRONG_REVIEW, null, company.getId(), BidSortType.LATEST);
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(condition, PageRequest.of(0, 20));
@@ -147,14 +150,14 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner4@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 lowScoreBid, company, new BigDecimal("50.00"), MatchGrade.NEED_REVIEW,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.persistAndFlush(BidMatchResult.create(
                 highScoreBid, company, new BigDecimal("95.00"), MatchGrade.STRONG_REVIEW,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
-                null, null, null, null, null, null, company.getId(), BidSortType.SCORE);
+                null, null, null, null, null, null, null, company.getId(), BidSortType.SCORE);
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(condition, PageRequest.of(0, 20));
@@ -173,11 +176,11 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner5@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 matchedBid, company, new BigDecimal("60.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
-                null, null, null, null, null, null, company.getId(), BidSortType.SCORE);
+                null, null, null, null, null, null, null, company.getId(), BidSortType.SCORE);
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(condition, PageRequest.of(0, 20));
@@ -196,14 +199,14 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner6@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 olderBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.persistAndFlush(BidMatchResult.create(
                 newerBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
-                null, null, null, null, null, null, company.getId(), BidSortType.SCORE);
+                null, null, null, null, null, null, null, company.getId(), BidSortType.SCORE);
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(condition, PageRequest.of(0, 20));
@@ -223,14 +226,14 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner7@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 firstBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.persistAndFlush(BidMatchResult.create(
                 secondBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, LocalDateTime.now()));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now()));
         entityManager.clear();
 
         BidSearchCondition condition = new BidSearchCondition(
-                null, null, null, null, null, null, company.getId(), BidSortType.SCORE);
+                null, null, null, null, null, null, null, company.getId(), BidSortType.SCORE);
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(condition, PageRequest.of(0, 20));
@@ -251,20 +254,20 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         Company company = createCompany("owner-noscore@bidradar.com");
         entityManager.persistAndFlush(BidMatchResult.create(
                 highBid, company, new BigDecimal("70.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, null, now));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", now));
         entityManager.persistAndFlush(BidMatchResult.create(
                 lowBid, company, new BigDecimal("40.00"), MatchGrade.NEED_REVIEW,
-                null, null, null, null, null, null, now));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", now));
         entityManager.persistAndFlush(BidMatchResult.create(
                 noScoreBid, company, null, null,
-                null, null, null, null, null, null, now));
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", now));
         entityManager.clear();
 
         // when
         Page<BidNoticeSummaryResponse> byScore = bidNoticeRepository.search(new BidSearchCondition(
-                null, null, null, null, null, null, company.getId(), BidSortType.SCORE), PageRequest.of(0, 20));
+                null, null, null, null, null, null, null, company.getId(), BidSortType.SCORE), PageRequest.of(0, 20));
         Page<BidNoticeSummaryResponse> needReview = bidNoticeRepository.search(new BidSearchCondition(
-                null, null, null, null, null, MatchGrade.NEED_REVIEW, company.getId(), BidSortType.LATEST),
+                null, null, null, null, null, MatchGrade.NEED_REVIEW, null, company.getId(), BidSortType.LATEST),
                 PageRequest.of(0, 20));
 
         // then
@@ -276,6 +279,93 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
         assertThat(noScore.matchResult().totalScore()).isNull();
         assertThat(noScore.matchResult().displayText()).isNull();
         assertThat(needReview.getContent()).extracting(BidNoticeSummaryResponse::id).containsExactly(lowBid.getId());
+    }
+
+    @Test
+    @DisplayName("적합도순은 가능·확인 필요를 점수순으로 놓고, 점수 없음·계산 전·실패 다음에 참가 불가를 맨 뒤에 둔다")
+    void 적합도순에서_참가불가는_맨뒤다() {
+        // given
+        EligibilityBids bids = persistEligibilityBids("owner-elig-sort@bidradar.com");
+
+        // when
+        List<Long> byScore = searchIds(bids.companyId(), null, null, BidSortType.SCORE);
+        List<Long> byLatest = searchIds(bids.companyId(), null, null, BidSortType.LATEST);
+
+        // then
+        assertThat(byScore).containsExactly(
+                bids.check(), bids.eligible(), bids.failed(), bids.notCalculated(), bids.ineligible());
+        assertThat(byLatest).containsExactly(
+                bids.ineligible(), bids.failed(), bids.notCalculated(), bids.eligible(), bids.check());
+    }
+
+    @Test
+    @DisplayName("\"참가 가능만\"은 참가 가능 공고만, \"참가 불가 제외\"는 불가만 빼고 계산 전·실패 공고를 남긴다")
+    void 참가자격_필터가_동작한다() {
+        // given
+        EligibilityBids bids = persistEligibilityBids("owner-elig-filter@bidradar.com");
+
+        // when // then
+        assertThat(searchIds(bids.companyId(), null, EligibilityFilter.ELIGIBLE_ONLY, BidSortType.LATEST))
+                .containsExactly(bids.eligible());
+        assertThat(searchIds(bids.companyId(), null, EligibilityFilter.EXCLUDE_INELIGIBLE, BidSortType.LATEST))
+                .containsExactly(bids.failed(), bids.notCalculated(), bids.eligible(), bids.check());
+    }
+
+    @Test
+    @DisplayName("등급 필터와 자격 필터를 함께 쓰면 둘 다 만족하는 공고만 나오고 건수도 맞는다")
+    void 등급과_자격_필터를_함께_쓴다() {
+        // given: 추천 등급은 확인 필요 공고와 참가 가능 공고 2건
+        EligibilityBids bids = persistEligibilityBids("owner-elig-grade@bidradar.com");
+
+        // when
+        Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(new BidSearchCondition(
+                "자격검색", null, null, null, null, MatchGrade.RECOMMENDED, EligibilityFilter.ELIGIBLE_ONLY,
+                bids.companyId(), BidSortType.LATEST), PageRequest.of(0, 1));
+
+        // then
+        assertThat(page.getContent()).extracting(BidNoticeSummaryResponse::id).containsExactly(bids.eligible());
+        assertThat(page.getContent().get(0).matchResult().eligibility()).isEqualTo(EligibilityStatus.ELIGIBLE);
+        assertThat(page.getTotalElements()).isEqualTo(1);
+    }
+
+    private record EligibilityBids(Long companyId, Long ineligible, Long failed, Long notCalculated, Long eligible,
+                                   Long check) {}
+
+    /** 최신순: 참가 불가(100점), 계산 실패, 계산 전, 참가 가능(60점), 확인 필요(70점) */
+    private EligibilityBids persistEligibilityBids(String email) {
+        LocalDateTime now = LocalDateTime.now();
+        BidNotice ineligible = persistEligibilityBid(now);
+        BidNotice failed = persistEligibilityBid(now.minusDays(1));
+        BidNotice notCalculated = persistEligibilityBid(now.minusDays(2));
+        BidNotice eligible = persistEligibilityBid(now.minusDays(3));
+        BidNotice check = persistEligibilityBid(now.minusDays(4));
+        Company company = createCompany(email);
+        persistResult(ineligible, company, "100.00", MatchGrade.STRONG_REVIEW, EligibilityStatus.INELIGIBLE);
+        persistResult(eligible, company, "60.00", MatchGrade.RECOMMENDED, EligibilityStatus.ELIGIBLE);
+        persistResult(check, company, "70.00", MatchGrade.RECOMMENDED, EligibilityStatus.NEEDS_CHECK);
+        entityManager.persistAndFlush(BidMatchResult.createFailed(failed, company, "오류", now));
+        entityManager.clear();
+        return new EligibilityBids(company.getId(), ineligible.getId(), failed.getId(), notCalculated.getId(),
+                eligible.getId(), check.getId());
+    }
+
+    private BidNotice persistEligibilityBid(LocalDateTime publishedAt) {
+        return entityManager.persistAndFlush(BidNotice.create(new BidNoticeCreateCommand(
+                "ELIG-" + System.nanoTime(), "G2B", "자격검색 공고", "국토교통부",
+                50_000_000L, "서울특별시", "일반경쟁", "일반계약", null, null,
+                publishedAt, null, LocalDateTime.now().plusDays(10), null, null, null, 0, false)));
+    }
+
+    private void persistResult(BidNotice bid, Company company, String score, MatchGrade grade, EligibilityStatus eligibility) {
+        entityManager.persistAndFlush(BidMatchResult.create(
+                bid, company, new BigDecimal(score), grade,
+                null, null, null, null, null, null, eligibility, "[]", LocalDateTime.now()));
+    }
+
+    private List<Long> searchIds(Long companyId, MatchGrade grade, EligibilityFilter eligibility, BidSortType sort) {
+        return bidNoticeRepository.search(new BidSearchCondition(
+                        "자격검색", null, null, null, null, grade, eligibility, companyId, sort), PageRequest.of(0, 20))
+                .getContent().stream().map(BidNoticeSummaryResponse::id).toList();
     }
 
     @Test
@@ -338,7 +428,7 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
 
         // when
         Page<BidNoticeSummaryResponse> page = bidNoticeRepository.search(
-                new BidSearchCondition("지역검색", "경기도", null, null, null, null, null, BidSortType.LATEST),
+                new BidSearchCondition("지역검색", "경기도", null, null, null, null, null, null, BidSortType.LATEST),
                 PageRequest.of(0, 2));
 
         // then
@@ -361,7 +451,7 @@ class BidNoticeRepositoryImplTest extends IntegrationTestBase {
 
     private Page<BidNoticeSummaryResponse> searchRegion(String region) {
         return bidNoticeRepository.search(
-                new BidSearchCondition("지역검색", region, null, null, null, null, null, BidSortType.LATEST),
+                new BidSearchCondition("지역검색", region, null, null, null, null, null, null, BidSortType.LATEST),
                 PageRequest.of(0, 20));
     }
 
