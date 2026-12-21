@@ -1,5 +1,8 @@
 package com.bidradar.bid.service;
 
+import com.bidradar.bid.dto.response.EligibilityCheckResponse;
+import com.bidradar.match.domain.EligibilityType;
+import com.bidradar.match.domain.EligibilityStatus;
 import com.bidradar.auth.domain.User;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.bid.dto.query.BidNoticeSearchCondition;
@@ -65,7 +68,7 @@ class BidNoticeServiceTest {
     private final Company company = Company.create(User.create("owner@bidradar.com", "hash", "홍길동"), "테스트 회사");
 
     private final BidNoticeSearchCondition condition = new BidNoticeSearchCondition(
-            null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null);
 
     @Test
     @DisplayName("회사 프로필이 없으면 companyId=null로 검색 조건이 구성되고 목록 조회가 정상 동작한다")
@@ -125,7 +128,7 @@ class BidNoticeServiceTest {
         ReflectionTestUtils.setField(company, "id", 10L);
         BidMatchResult matchResult = BidMatchResult.create(
                 notice, company, new BigDecimal("85.00"), MatchGrade.STRONG_REVIEW,
-                null, null, null, null, null, null, LocalDateTime.now());
+                null, null, null, null, null, null, EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now());
         given(bidNoticeRepository.findById(bidId)).willReturn(Optional.of(notice));
         given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)).willReturn(List.of());
         given(companyRepository.findByUserId(userId)).willReturn(Optional.of(company));
@@ -164,10 +167,31 @@ class BidNoticeServiceTest {
         assertThat(result.matchResult().totalScore()).isNull();
         assertThat(result.matchResult().grade()).isNull();
         assertThat(result.matchResult().ruleScores()).isEmpty();
+        assertThat(result.matchResult().eligibility()).isNull();
+        assertThat(result.matchResult().eligibilityChecks()).isEmpty();
     }
 
     @Test
-    @DisplayName("저장된 규칙별 결과가 계산 순서대로 항목 목록에 담기고, 채점 제외 항목은 만점 0으로 남는다")
+    @DisplayName("참가 자격 최종 판정과 지역·면허별 판정이 상세 응답에 담긴다")
+    void 참가자격_판정이_상세에_담긴다() {
+        // given
+        Long bidId = givenMatchResult(null, EligibilityStatus.INELIGIBLE, """
+                [{"type": "REGION", "status": "INELIGIBLE", "reason": "불일치", "profileRequired": false},
+                 {"type": "LICENSE", "status": "NEEDS_CHECK", "reason": "면허 미설정", "profileRequired": true}]
+                """);
+
+        // when
+        BidNoticeDetailResponse result = service.getDetail(bidId, userId);
+
+        // then
+        assertThat(result.matchResult().eligibility()).isEqualTo(EligibilityStatus.INELIGIBLE);
+        assertThat(result.matchResult().eligibilityChecks()).containsExactly(
+                new EligibilityCheckResponse(EligibilityType.REGION, EligibilityStatus.INELIGIBLE, "불일치", false),
+                new EligibilityCheckResponse(EligibilityType.LICENSE, EligibilityStatus.NEEDS_CHECK, "면허 미설정", true));
+    }
+
+    @Test
+    @DisplayName("저장된 규칙별 결과가 계산 순서대로 항목 목록에 담기고, 채점 제외 항목은 만점 0으로 남는다 (재계산 전 결과는 참가 자격 항목도 그대로)")
     void 규칙별_결과가_항목_목록으로_담긴다() {
         // given
         String matchedKeywords = """
@@ -216,11 +240,15 @@ class BidNoticeServiceTest {
     }
 
     private Long givenMatchResult(String matchedKeywords) {
+        return givenMatchResult(matchedKeywords, EligibilityStatus.ELIGIBLE, "[]");
+    }
+
+    private Long givenMatchResult(String matchedKeywords, EligibilityStatus eligibility, String eligibilityChecks) {
         Long bidId = 1L;
         ReflectionTestUtils.setField(company, "id", 10L);
         BidMatchResult matchResult = BidMatchResult.create(
                 notice, company, new BigDecimal("60.00"), MatchGrade.RECOMMENDED,
-                null, null, null, null, matchedKeywords, "사유", LocalDateTime.now());
+                null, null, null, null, matchedKeywords, "사유", eligibility, eligibilityChecks, LocalDateTime.now());
         given(bidNoticeRepository.findById(bidId)).willReturn(Optional.of(notice));
         given(bidAttachmentRepository.findByBidNoticeIdAndSupersededFalseOrderById(bidId)).willReturn(List.of());
         given(companyRepository.findByUserId(userId)).willReturn(Optional.of(company));

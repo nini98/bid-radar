@@ -1,5 +1,6 @@
 package com.bidradar.match.service;
 
+import com.bidradar.match.domain.EligibilityStatus;
 import com.bidradar.match.domain.MatchGrade;
 
 import java.math.BigDecimal;
@@ -12,5 +13,7 @@ public record MatchCalculationResult(
         BigDecimal scoreBudget,
         BigDecimal scoreBusiness,
         String matchedKeywords,
-        String scoreReason
+        String scoreReason,
+        EligibilityStatus eligibility,
+        String eligibilityChecks
 ) {}

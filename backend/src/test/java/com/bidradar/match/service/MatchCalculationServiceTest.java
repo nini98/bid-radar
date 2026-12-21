@@ -1,5 +1,6 @@
 package com.bidradar.match.service;
 
+import com.bidradar.match.domain.EligibilityStatus;
 import com.bidradar.auth.domain.User;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.bid.repository.BidNoticeRepository;
@@ -73,7 +74,8 @@ class MatchCalculationServiceTest {
     private final MatchCalculationResult calculationResult = new MatchCalculationResult(
             new BigDecimal("85"), MatchGrade.STRONG_REVIEW,
             new BigDecimal("20"), new BigDecimal("10"), new BigDecimal("15"), new BigDecimal("20"),
-            "[]", "테스트 사유"
+            "[]", "테스트 사유",
+            EligibilityStatus.NEEDS_CHECK, "[{\"type\":\"REGION\"}]"
     );
 
     @BeforeEach
@@ -116,7 +118,7 @@ class MatchCalculationServiceTest {
         // given
         BidMatchResult existing = BidMatchResult.create(
                 bid, company, new BigDecimal("40"), MatchGrade.NEED_REVIEW,
-                null, null, null, null, null, "이전 사유", LocalDateTime.now());
+                null, null, null, null, null, "이전 사유", EligibilityStatus.ELIGIBLE, "[]", LocalDateTime.now());
         given(bidMatchResultRepository.findByBidNoticeIdAndCompanyId(any(), any())).willReturn(Optional.of(existing));
 
         // when
@@ -126,6 +128,8 @@ class MatchCalculationServiceTest {
         assertThat(existing.getTotalScore()).isEqualByComparingTo("85");
         assertThat(existing.getGrade()).isEqualTo(MatchGrade.STRONG_REVIEW);
         assertThat(existing.getScoreReason()).isEqualTo("테스트 사유");
+        assertThat(existing.getEligibility()).isEqualTo(EligibilityStatus.NEEDS_CHECK);
+        assertThat(existing.getEligibilityChecks()).contains("REGION");
         verify(bidMatchResultRepository).save(existing);
     }
 
@@ -136,7 +140,7 @@ class MatchCalculationServiceTest {
         BidMatchResult existing = BidMatchResult.create(
                 bid, company, new BigDecimal("70"), MatchGrade.RECOMMENDED,
                 new BigDecimal("20"), new BigDecimal("10"), new BigDecimal("15"), new BigDecimal("25"),
-                "[\"백엔드\"]", "이전 성공 사유", NOW.minusMinutes(10));
+                "[\"백엔드\"]", "이전 성공 사유", EligibilityStatus.ELIGIBLE, "[]", NOW.minusMinutes(10));
         given(bidMatchResultRepository.findByBidNoticeIdAndCompanyId(any(), any())).willReturn(Optional.of(existing));
 
         // when: 실패한 계산은 이전 결과보다 나중에 시작했다
@@ -149,6 +153,8 @@ class MatchCalculationServiceTest {
         assertThat(existing.getGrade()).isNull();
         assertThat(existing.getScoreTech()).isNull();
         assertThat(existing.getMatchedKeywords()).isNull();
+        assertThat(existing.getEligibility()).isNull();
+        assertThat(existing.getEligibilityChecks()).isNull();
         verify(bidMatchResultRepository).save(existing);
     }
 
@@ -195,7 +201,7 @@ class MatchCalculationServiceTest {
         // given: 실패한 계산은 NOW-5분에 시작했고, 그 뒤 NOW-1분에 다른 계산이 성공했다
         BidMatchResult newer = BidMatchResult.create(
                 bid, company, new BigDecimal("70"), MatchGrade.RECOMMENDED,
-                null, null, null, null, null, "최신 성공", NOW.minusMinutes(1));
+                null, null, null, null, null, "최신 성공", EligibilityStatus.ELIGIBLE, "[]", NOW.minusMinutes(1));
         given(bidMatchResultRepository.findByBidNoticeIdAndCompanyId(any(), any())).willReturn(Optional.of(newer));
 
         // when

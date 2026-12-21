@@ -4,6 +4,7 @@ import { useBidAnalysis, useRequestBidAnalysis } from '../hooks/useBidAnalysis';
 import type { ApiError } from '../lib/axios';
 import BidCanceledNotice from '../components/bid/BidCanceledNotice';
 import BidDetailInfoSection from '../components/bid/BidDetailInfoSection';
+import BidEligibilitySection from '../components/bid/BidEligibilitySection';
 import BidMatchSection from '../components/bid/BidMatchSection';
 import BidAnalysisSection from '../components/bid/BidAnalysisSection';
 import BidScheduleSection from '../components/bid/BidScheduleSection';
@@ -60,6 +61,7 @@ export default function BidDetailPage() {
           <>
             <BidCanceledNotice status={bid.status} />
             <BidDetailInfoSection bid={bid} />
+            <BidEligibilitySection matchResult={bid.matchResult} />
             <BidMatchSection matchResult={bid.matchResult} />
             <BidAnalysisSection
               analysis={analysis.data}

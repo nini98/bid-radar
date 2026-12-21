@@ -1,5 +1,6 @@
 import type { RuleScore } from '../types/bid';
 
+// industryRestriction·regionRestriction은 참가 자격으로 분리됐지만(Issue #92), 재계산 전 결과에는 남아 있어 이름을 둔다
 const RULE_LABELS: Record<string, string> = {
   techTagMatch: '기술 태그',
   businessAreaMatch: '사업 분야',
@@ -24,7 +25,7 @@ export interface BreakdownRow {
 
 export interface MatchBreakdown {
   rows: BreakdownRow[];
-  /** "60 / 100점", 채점 제외가 있으면 "50 / 95점 → 100점 기준 53점" */
+  /** "68 / 85점 → 100점 기준 80점". 만점 합이 100이면 환산 없이 "60 / 100점" */
   totalText: string;
   /** 채점할 조건이 없어 총점이 없는지. 화면은 합계 대신 프로필 등록 안내를 보여준다 (Issue #92) */
   noScore: boolean;
@@ -50,9 +51,8 @@ export function getMatchBreakdown(ruleScores: RuleScore[], totalScore: number | 
 
   const earned = ruleScores.reduce((sum, rule) => sum + rule.score, 0);
   const max = ruleScores.reduce((sum, rule) => sum + rule.maxScore, 0);
-  const hasExcluded = rows.some((row) => row.excluded);
   const sumText = `${earned} / ${max}점`;
-  const totalText = hasExcluded && totalScore !== null ? `${sumText} → 100점 기준 ${totalScore}점` : sumText;
+  const totalText = max !== 100 && totalScore !== null ? `${sumText} → 100점 기준 ${totalScore}점` : sumText;
 
   return { rows, totalText, noScore: totalScore === null };
 }

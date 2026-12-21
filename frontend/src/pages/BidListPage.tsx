@@ -8,12 +8,13 @@ import BidSearchBar from '../components/bid/BidSearchBar';
 import BidSummaryBar from '../components/bid/BidSummaryBar';
 import Pagination from '../components/common/Pagination';
 import SkeletonCard from '../components/common/SkeletonCard';
-import type { BidSortType, MatchGrade } from '../types/bid';
+import type { BidSortType, EligibilityFilter, MatchGrade } from '../types/bid';
 
 export default function BidListPage() {
   const [keyword, setKeyword] = useState('');
   const [region, setRegion] = useState('');
   const [grade, setGrade] = useState<MatchGrade | ''>('');
+  const [eligibility, setEligibility] = useState<EligibilityFilter | ''>('');
   const [sort, setSort] = useState<BidSortType>('LATEST');
   const [page, setPage] = useState(0);
 
@@ -30,6 +31,7 @@ export default function BidListPage() {
     keyword: keyword || undefined,
     region: region || undefined,
     grade: grade || undefined,
+    eligibility: eligibility || undefined,
     sort,
     page,
     size: 20,
@@ -68,10 +70,12 @@ export default function BidListPage() {
           sort={sort}
           region={region}
           grade={grade}
+          eligibility={eligibility}
           onKeywordChange={setKeyword}
           onSortChange={(v) => { setSort(v); setPage(0); }}
           onRegionChange={(v) => { setRegion(v); setPage(0); }}
           onGradeChange={(v) => { setGrade(v); setPage(0); }}
+          onEligibilityChange={(v) => { setEligibility(v); setPage(0); }}
           onSearch={handleSearch}
         />
 

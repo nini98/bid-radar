@@ -69,6 +69,16 @@ public class BidMatchResult {
     @Column(name = "score_reason", columnDefinition = "TEXT")
     private String scoreReason;
 
+    /** 참가 자격 최종 판정 (Issue #92 원칙 2). FAILED이거나 채점 규칙 버전 2 이하면 null */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "eligibility", length = 20)
+    private EligibilityStatus eligibility;
+
+    /** 지역·면허별 판정과 이유 목록. eligibility와 함께 있거나 함께 null이다 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "eligibility_checks", columnDefinition = "jsonb")
+    private String eligibilityChecks;
+
     @Column(name = "calculated_at", nullable = false)
     private LocalDateTime calculatedAt;
 
@@ -97,6 +107,8 @@ public class BidMatchResult {
                                          BigDecimal scoreBusiness,
                                          String matchedKeywords,
                                          String scoreReason,
+                                         EligibilityStatus eligibility,
+                                         String eligibilityChecks,
                                          LocalDateTime calculatedAt) {
         BidMatchResult result = new BidMatchResult();
         result.bidNotice = bidNotice;
@@ -109,6 +121,8 @@ public class BidMatchResult {
         result.scoreBusiness = scoreBusiness;
         result.matchedKeywords = matchedKeywords;
         result.scoreReason = scoreReason;
+        result.eligibility = eligibility;
+        result.eligibilityChecks = eligibilityChecks;
         result.calculatedAt = calculatedAt;
         result.status = BidMatchResultStatus.SUCCESS;
         result.errorMessage = null;
@@ -139,6 +153,8 @@ public class BidMatchResult {
                         BigDecimal scoreBusiness,
                         String matchedKeywords,
                         String scoreReason,
+                        EligibilityStatus eligibility,
+                        String eligibilityChecks,
                         LocalDateTime calculatedAt) {
         this.totalScore = totalScore;
         this.grade = grade;
@@ -148,6 +164,8 @@ public class BidMatchResult {
         this.scoreBusiness = scoreBusiness;
         this.matchedKeywords = matchedKeywords;
         this.scoreReason = scoreReason;
+        this.eligibility = eligibility;
+        this.eligibilityChecks = eligibilityChecks;
         this.calculatedAt = calculatedAt;
         this.status = BidMatchResultStatus.SUCCESS;
         this.errorMessage = null;
@@ -172,6 +190,8 @@ public class BidMatchResult {
         this.scoreBusiness = null;
         this.matchedKeywords = null;
         this.scoreReason = null;
+        this.eligibility = null;
+        this.eligibilityChecks = null;
         this.calculatedAt = calculatedAt;
         this.status = BidMatchResultStatus.FAILED;
         this.errorMessage = errorMessage;

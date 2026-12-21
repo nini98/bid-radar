@@ -35,8 +35,21 @@ describe('getMatchBreakdown', () => {
     expect(breakdown?.rows[0].reason).toBe('사유');
   });
 
-  it('채점 제외가 없으면 합계는 획득 합 / 만점 합이고 총점과 같다', () => {
+  it('만점 합이 100이면 환산 없이 획득 합 / 만점 합만 보여준다', () => {
     expect(getMatchBreakdown(ALL_RULES, 60)?.totalText).toBe('60 / 100점');
+  });
+
+  it('채점 제외가 없어도 만점 합이 85면 배지와 같은 100점 기준 환산이 붙는다', () => {
+    const rules = [
+      rule('techTagMatch', 20, 20),
+      rule('businessAreaMatch', 20, 20),
+      rule('budgetRange', 15, 15),
+      rule('regionMatch', 10, 10),
+      rule('bidType', 3, 10),
+      rule('deadline', 0, 10),
+    ];
+
+    expect(getMatchBreakdown(rules, 80)?.totalText).toBe('68 / 85점 → 100점 기준 80점');
   });
 
   it('채점 제외 항목은 "채점 제외"로 보이고 합계에 100점 기준 환산(서버 총점)이 붙는다', () => {
@@ -53,7 +66,7 @@ describe('getMatchBreakdown', () => {
     const breakdown = getMatchBreakdown([rule('techTagMatch', 20, 20), rule('newRule', 3, 5)], 88);
 
     expect(breakdown?.rows[1].label).toBe('newRule');
-    expect(breakdown?.totalText).toBe('23 / 25점');
+    expect(breakdown?.totalText).toBe('23 / 25점 → 100점 기준 88점');
   });
 
   it('항목 목록이 비면 null이라 사유 문장을 대신 보여준다', () => {

@@ -1,4 +1,4 @@
-package com.bidradar.match.service.rule;
+package com.bidradar.match.service.eligibility;
 
 import com.bidradar.bid.domain.LicenseRestrictions;
 import com.bidradar.bid.domain.LicenseRestrictions.Group;
@@ -6,6 +6,7 @@ import com.bidradar.bid.domain.LicenseRestrictions.Industry;
 import com.bidradar.bid.domain.LicenseRestrictions.License;
 import com.bidradar.bid.domain.BidNotice;
 import com.bidradar.company.domain.Company;
+import com.bidradar.match.domain.EligibilityType;
 import com.bidradar.match.service.CompanyProfileContext;
 import org.springframework.stereotype.Component;
 
@@ -16,36 +17,35 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 업종(면허) 제한. 회사 보유 면허를 공고의 면허제한과 코드로 비교한다. 참가할 수 있다고 확실할 때만 만점을 준다.
+ * 업종(면허) 제한. 회사 보유 면허를 공고의 면허제한과 코드로 비교한다. 확실할 때만 가능·불가로 판정한다.
  * 그룹끼리는 "또는", 같은 그룹 안의 면허는 "모두 필요"이고, 허용 업종을 보유해도 그 면허를 보유한 것으로 본다.
- * 주력분야가 붙은 면허는 회사 주력분야를 모르므로 면허가 맞아도 "확인 필요"다 (docs/tasks/EPIC-02-company-license.md).
+ * 주력분야가 붙은 면허는 회사 주력분야를 모르므로 면허가 맞아도 "확인 필요"다 (docs/tasks/EPIC-04-match-eligibility.md).
  */
 @Component
-public class IndustryRestrictionRule implements ScoreRule {
+public class LicenseEligibilityRule implements EligibilityRule {
 
-    private static final String RULE_NAME = "industryRestriction";
-    private static final int MAX_SCORE = 10;
+    private static final EligibilityType TYPE = EligibilityType.LICENSE;
 
     @Override
-    public ScoreResult calculate(BidNotice bid, Company company, CompanyProfileContext profile) {
+    public EligibilityCheck evaluate(BidNotice bid, Company company, CompanyProfileContext profile) {
         LicenseRestrictions restrictions = bid.getLicenseRestrictions();
 
         if (restrictions == null) {
-            return new ScoreResult(RULE_NAME, 0, 0, "업종 제한 정보 없음 (미수집, 채점 제외)", List.of());
+            return EligibilityCheck.needsCheck(TYPE, "공고의 업종 제한 정보를 받지 못해 확인 필요");
         }
         if (restrictions.isEmpty()) {
             // 목록 API는 제한 있음(Y)인데 면허제한 조회에 행이 없으면 어떤 면허인지 몰라 판정할 수 없다
             if (isFlaggedRestricted(bid)) {
-                return new ScoreResult(RULE_NAME, 0, MAX_SCORE, "업종 제한 있음 (면허 정보 없음) - 확인 필요", List.of());
+                return EligibilityCheck.needsCheck(TYPE, "업종 제한 있음 (면허 정보 없음) - 확인 필요");
             }
-            return new ScoreResult(RULE_NAME, MAX_SCORE, MAX_SCORE, "업종 제한 없음", List.of());
+            return EligibilityCheck.eligible(TYPE, "업종 제한 없음");
         }
 
         String restrictionText = "제한 면허: " + restrictions.summarize();
         Set<String> held = profile.licenseCodes();
         if (held == null || held.isEmpty()) {
-            return new ScoreResult(RULE_NAME, 0, MAX_SCORE,
-                    restrictionText + " / 회사 보유 면허를 설정하면 판정할 수 있습니다", List.of());
+            return EligibilityCheck.profileRequired(TYPE,
+                    restrictionText + " / 회사 보유 면허를 설정하면 판정할 수 있습니다");
         }
 
         List<GroupResult> results = restrictions.groups().stream()
@@ -55,26 +55,24 @@ public class IndustryRestrictionRule implements ScoreRule {
         // 판정이 가장 가까운 그룹을 사유로 쓴다: 일치 > 주력분야 확인 필요 > 일부 보유 > 불일치
         for (GroupResult result : results) {
             if (result.isFull() && !result.hasMainFields()) {
-                return new ScoreResult(RULE_NAME, MAX_SCORE, MAX_SCORE,
-                        restrictionText + " / 보유 면허 일치: " + String.join(" + ", result.matchedLabels()),
-                        result.matchedLabels());
+                return EligibilityCheck.eligible(TYPE,
+                        restrictionText + " / 보유 면허 일치: " + String.join(" + ", result.matchedLabels()));
             }
         }
         for (GroupResult result : results) {
             if (result.isFull()) {
-                return new ScoreResult(RULE_NAME, 0, MAX_SCORE,
-                        restrictionText + " / 주력분야 확인 필요: " + result.mainFieldText(), result.matchedLabels());
+                return EligibilityCheck.needsCheck(TYPE,
+                        restrictionText + " / 주력분야 확인 필요: " + result.mainFieldText());
             }
         }
         return results.stream()
                 .filter(result -> !result.matchedLabels().isEmpty())
                 .max(Comparator.comparingInt(result -> result.matchedLabels().size()))
-                .map(partial -> new ScoreResult(RULE_NAME, 0, MAX_SCORE,
+                .map(partial -> EligibilityCheck.needsCheck(TYPE,
                         restrictionText + " / 일부만 보유, 부족: " + String.join(" + ", partial.missingNames())
-                                + " - 확인 필요",
-                        partial.matchedLabels()))
-                .orElseGet(() -> new ScoreResult(RULE_NAME, 0, MAX_SCORE,
-                        restrictionText + " / 보유 면허 불일치", List.of()));
+                                + " - 확인 필요"))
+                .orElseGet(() -> EligibilityCheck.ineligible(TYPE,
+                        restrictionText + " / 보유 면허 불일치"));
     }
 
     private static GroupResult evaluate(Group group, Set<String> held) {

@@ -9,6 +9,7 @@ public record BidNoticeSearchCondition(
         Long budgetMax,
         Integer deadlineDays,
         MatchGrade grade,
+        EligibilityFilter eligibility,
         BidSortType sort,
         Integer page,
         Integer size

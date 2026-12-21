@@ -3,11 +3,27 @@ export type BidSortType = 'LATEST' | 'DEADLINE' | 'SCORE';
 export type MatchGrade = 'STRONG_REVIEW' | 'RECOMMENDED' | 'NEED_REVIEW';
 export type MatchResultStatus = 'SUCCESS' | 'FAILED';
 
+/** 참가 자격 판정. 확실할 때만 가능·불가이고 모르면 확인 필요 */
+export type EligibilityStatus = 'ELIGIBLE' | 'NEEDS_CHECK' | 'INELIGIBLE';
+/** 목록의 참가 자격 필터. 보내지 않으면 전체 */
+export type EligibilityFilter = 'ELIGIBLE_ONLY' | 'EXCLUDE_INELIGIBLE';
+
 export interface MatchResultSummary {
   status: MatchResultStatus;
   totalScore: number | null;
   grade: MatchGrade | null;
   displayText: string | null;
+  /** 참가 자격 최종 판정. 계산 실패이거나 아직 다시 계산되지 않은 결과면 null */
+  eligibility: EligibilityStatus | null;
+}
+
+/** 지역·면허별 참가 자격 판정 */
+export interface EligibilityCheck {
+  type: 'REGION' | 'LICENSE';
+  status: EligibilityStatus;
+  reason: string;
+  /** 회사 프로필에 값을 적지 않아 판정하지 못했는지 */
+  profileRequired: boolean;
 }
 
 /** 적합도 채점 항목 하나. maxScore가 0이면 정보를 받지 못해 채점에서 빠진 항목이다 */
@@ -27,6 +43,7 @@ export interface MatchResult extends MatchResultSummary {
   scoreReason: string | null;
   /** 채점 항목별 결과 (계산 순서). 계산 실패이거나 읽을 수 없으면 빈 목록 */
   ruleScores: RuleScore[];
+  eligibilityChecks: EligibilityCheck[];
 }
 
 export interface BidNoticeSummary {
@@ -124,6 +141,7 @@ export interface BidSearchParams {
   budgetMax?: number;
   deadlineDays?: number;
   grade?: MatchGrade;
+  eligibility?: EligibilityFilter;
   sort?: BidSortType;
   page?: number;
   size?: number;
